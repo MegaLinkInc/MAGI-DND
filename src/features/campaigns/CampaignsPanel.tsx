@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { getCampaignRouteHash, getRouteHash, navigateToCampaign } from '@/app/router';
 import { getCurrentSession } from '@/services/auth';
 import { getPublicAppConfig } from '@/services/env';
+import { formatError } from '@/services/errors';
 import {
   createCampaign,
   joinCampaignByCode,
@@ -36,7 +37,7 @@ export function CampaignsPanel() {
       const data = await listMyCampaigns();
       setCampaigns(data);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'No se pudieron cargar las campañas.');
+      setError(formatError(err, 'No se pudieron cargar las campañas.'));
     } finally {
       setLoading(false);
     }
@@ -100,7 +101,7 @@ export function CampaignsPanel() {
       setNotice(`Campaña creada. Código de invitación: ${result.invite_code}`);
       await loadCampaigns();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'No se pudo crear la campaña.');
+      setError(formatError(err, 'No se pudo crear la campaña.'));
     } finally {
       setSubmitting(false);
     }
@@ -116,7 +117,7 @@ export function CampaignsPanel() {
       setInviteCode('');
       navigateToCampaign(result.campaign_id);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Código de invitación inválido.');
+      setError(formatError(err, 'Código de invitación inválido.'));
     } finally {
       setSubmitting(false);
     }

@@ -39,10 +39,16 @@ export async function signUpWithEmail({
   const client = requireSupabaseClient();
   const trimmedName = displayName?.trim() || email.split('@')[0] || 'Aventurero';
 
+  const redirectTo =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${import.meta.env.BASE_URL ?? '/'}`
+      : undefined;
+
   const { data, error } = await client.auth.signUp({
     email: email.trim(),
     password,
     options: {
+      emailRedirectTo: redirectTo,
       data: {
         display_name: trimmedName,
       },

@@ -554,7 +554,7 @@ create or replace function public.create_campaign_tx(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_user_id uuid := auth.uid();
@@ -564,6 +564,22 @@ begin
   if v_user_id is null then
     raise exception 'Authentication required';
   end if;
+
+  -- Backfill profile if the user signed up before the trigger was created.
+  insert into public.profiles (id, display_name)
+  select
+    u.id,
+    left(
+      coalesce(
+        nullif(trim(u.raw_user_meta_data ->> 'display_name'), ''),
+        nullif(split_part(coalesce(u.email, ''), '@', 1), ''),
+        'Aventurero'
+      ),
+      48
+    )
+  from auth.users u
+  where u.id = v_user_id
+  on conflict (id) do nothing;
 
   insert into public.campaigns (owner_id, title, description, max_players)
   values (v_user_id, trim(p_title), coalesce(p_description, ''), p_max_players)
