@@ -118,6 +118,32 @@ export async function updateAbsenceBehavior(
   if (error) throw error;
 }
 
+async function extractFunctionError(error: unknown): Promise<Error> {
+  if (error && typeof error === 'object' && 'context' in error) {
+    const context = (error as { context?: Response }).context;
+    if (context && typeof context.json === 'function') {
+      try {
+        const body = (await context.clone().json()) as { error?: string; message?: string };
+        const msg = body?.error || body?.message;
+        if (typeof msg === 'string' && msg.trim()) {
+          return new Error(msg.trim());
+        }
+      } catch {
+        // Fallback to raw text below.
+      }
+      try {
+        const text = await context.text();
+        if (text.trim()) {
+          return new Error(text.trim().slice(0, 300));
+        }
+      } catch {
+        // Fallback to original error message.
+      }
+    }
+  }
+  return error instanceof Error ? error : new Error('Edge Function error');
+}
+
 export async function submitPlayerAction(input: {
   campaignId: string;
   characterId: string | null;
@@ -128,7 +154,7 @@ export async function submitPlayerAction(input: {
   const { data, error } = await client.functions.invoke('process-action', {
     body: input,
   });
-  if (error) throw error;
+  if (error) throw await extractFunctionError(error);
   return data as { ok: boolean; narration?: string; error?: string };
 }
 
@@ -137,6 +163,6 @@ export async function requestCampaignSummary(campaignId: string): Promise<{ summ
   const { data, error } = await client.functions.invoke('campaign-summary', {
     body: { campaignId },
   });
-  if (error) throw error;
+  if (error) throw await extractFunctionError(error);
   return data as { summary: string };
 }

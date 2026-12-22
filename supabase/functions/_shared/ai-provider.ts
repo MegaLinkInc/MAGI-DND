@@ -54,7 +54,7 @@ export class GeminiProvider implements AIProvider {
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: jsonMode ? 0.2 : 0.75,
-          maxOutputTokens: jsonMode ? 512 : 900,
+          maxOutputTokens: jsonMode ? 1024 : 1500,
           ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
         },
       }),
@@ -90,7 +90,8 @@ export class GeminiProvider implements AIProvider {
     ].join('\n');
 
     const raw = await this.generate(prompt, true);
-    return JSON.parse(raw) as ProposedAiIntent;
+    const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+    return JSON.parse(cleaned) as ProposedAiIntent;
   }
 
   async narrateOutcome(input: {
