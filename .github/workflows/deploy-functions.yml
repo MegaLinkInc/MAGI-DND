@@ -28,7 +28,7 @@ jobs:
             echo "::error::Missing SUPABASE_ACCESS_TOKEN repository secret."
             exit 1
           fi
-          supabase functions deploy campaign-create --project-ref zfuurwypueuwffadqmuf
-          supabase functions deploy campaign-join --project-ref zfuurwypueuwffadqmuf
-          supabase functions deploy process-action --project-ref zfuurwypueuwffadqmuf
-          supabase functions deploy campaign-summary --project-ref zfuurwypueuwffadqmuf
+          supabase functions deploy campaign-create --remote=zfuurwypueuwffadqmuf --yes
+          supabase functions deploy campaign-join --remote=zfuurwypueuwffadqmuf --yes
+          supabase functions deploy process-action --remote=zfuurwypueuwffadqmuf --yes
+          supabase functions deploy campaign-summary --remote=zfuurwypueuwffadqmuf --yes
