@@ -1,0 +1,159 @@
+import type { BoundedDmContext } from './memory-engine.ts';
+import type { ProposedAiIntent } from './game-engine.ts';
+import type { RollResult } from './dice-service.ts';
+
+export interface AIProvider {
+  readonly name: string;
+  interpretAction(input: {
+    context: BoundedDmContext;
+    playerName: string;
+    characterSummary: string;
+    actionText: string;
+  }): Promise<ProposedAiIntent>;
+  narrateOutcome(input: {
+    context: BoundedDmContext;
+    playerName: string;
+    actionText: string;
+    eventSummary: string;
+    rollResult: RollResult | null;
+    language: 'es' | 'en';
+  }): Promise<string>;
+  summarizeSession(input: {
+    events: Array<{ seq: number; summary: string }>;
+    previousSummary: string | null;
+    language: 'es' | 'en';
+  }): Promise<string>;
+}
+
+interface GeminiResponse {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{ text?: string }>;
+    };
+  }>;
+}
+
+export class GeminiProvider implements AIProvider {
+  readonly name = 'gemini';
+  private readonly apiKey: string;
+  private readonly model: string;
+
+  constructor(apiKey: string, model = 'gemini-2.5-flash') {
+    this.apiKey = apiKey;
+    this.model = model;
+  }
+
+  private async generate(prompt: string, jsonMode = false): Promise<string> {
+    const endpoint =
+      `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: jsonMode ? 0.2 : 0.75,
+          maxOutputTokens: jsonMode ? 512 : 900,
+          ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
+        },
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Gemini API error (${response.status}): ${errorText.slice(0, 240)}`);
+    }
+
+    const data = (await response.json()) as GeminiResponse;
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) {
+      throw new Error('Gemini returned an empty response.');
+    }
+    return text.trim();
+  }
+
+  async interpretAction(input: {
+    context: BoundedDmContext;
+    playerName: string;
+    characterSummary: string;
+    actionText: string;
+  }): Promise<ProposedAiIntent> {
+    const prompt = [
+      'Eres el motor de interpretación de reglas D&D 5e de "The Last Tavern".',
+      'Analiza la acción del jugador y devuelve SOLO JSON válido con esta estructura:',
+      '{"intent":"narrative|skill_check|attack|saving_throw|movement|rest","summary":"resumen breve","requiresRoll":boolean,"roll":{"die":"d4|d6|d8|d10|d12|d20|d100","count":1,"modifier":0,"dc":12,"mode":"normal|advantage|disadvantage","checkType":"string","isSecret":false},"proposedLocation":null}',
+      'NO inventes el resultado del dado. NO modifiques HP ni inventario directamente.',
+      `Contexto: ${JSON.stringify(input.context)}`,
+      `Jugador: ${input.playerName} (${input.characterSummary})`,
+      `Acción: ${input.actionText}`,
+    ].join('\n');
+
+    const raw = await this.generate(prompt, true);
+    return JSON.parse(raw) as ProposedAiIntent;
+  }
+
+  async narrateOutcome(input: {
+    context: BoundedDmContext;
+    playerName: string;
+    actionText: string;
+    eventSummary: string;
+    rollResult: RollResult | null;
+    language: 'es' | 'en';
+  }): Promise<string> {
+    const langInstruction =
+      input.language === 'es'
+        ? 'Narra en español con tono dark fantasy atmosférico, conciso (2-4 párrafos cortos).'
+        : 'Narrate in English with an atmospheric dark fantasy tone, concise (2-4 short paragraphs).';
+
+    const rollLine = input.rollResult
+      ? `Tirada CONFIRMADA por backend (no la cambies): ${input.rollResult.checkType} ${input.rollResult.count}${input.rollResult.die} + ${input.rollResult.modifier} = ${input.rollResult.total} (${input.rollResult.outcome}${input.rollResult.dc !== null ? ` vs DC ${input.rollResult.dc}` : ''}).`
+      : 'No se requirió tirada de dados.';
+
+    const prompt = [
+      'Eres el Dungeon Master de "The Last Tavern" (D&D 5e).',
+      langInstruction,
+      'Respeta estrictamente el estado actual y la tirada confirmada. NO reveles secretos privados del DM a menos que el evento lo justifique narrativamente como pista sutil.',
+      `Contexto: ${JSON.stringify(input.context)}`,
+      `Acción de ${input.playerName}: ${input.actionText}`,
+      `Evento validado: ${input.eventSummary}`,
+      rollLine,
+      'Termina con una pregunta breve o gancho para que los jugadores decidan qué hacer.',
+    ].join('\n');
+
+    return this.generate(prompt, false);
+  }
+
+  async summarizeSession(input: {
+    events: Array<{ seq: number; summary: string }>;
+    previousSummary: string | null;
+    language: 'es' | 'en';
+  }): Promise<string> {
+    const prompt = [
+      input.language === 'es'
+        ? 'Genera un resumen conciso y fiel en español de los eventos ocurridos para jugadores que regresan a la campaña:'
+        : 'Generate a concise, accurate summary in English of the events for returning players:',
+      input.previousSummary ? `Resumen anterior: ${input.previousSummary}` : '',
+      `Eventos: ${JSON.stringify(input.events)}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    return this.generate(prompt, false);
+  }
+}
+
+export function createAIProvider(env: {
+  AI_PROVIDER?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+}): AIProvider {
+  const provider = (env.AI_PROVIDER ?? 'gemini').toLowerCase();
+  if (provider === 'gemini') {
+    if (!env.GEMINI_API_KEY) {
+      throw new Error('GEMINI_API_KEY secret is not configured in Supabase Edge Functions.');
+    }
+    return new GeminiProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL || 'gemini-2.5-flash');
+  }
+  throw new Error(`Unsupported AI_PROVIDER: ${provider}`);
+}

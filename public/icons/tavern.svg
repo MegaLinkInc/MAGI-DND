@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="The Last Tavern">
+  <rect width="128" height="128" rx="24" fill="#120e0b" />
+  <rect x="6" y="6" width="116" height="116" rx="20" fill="none" stroke="#d4a85c" stroke-opacity="0.65" stroke-width="4" />
+  <path d="M64 24l24 14v28L64 80 40 66V38z" fill="#1a1410" stroke="#d4a85c" stroke-width="4" stroke-linejoin="round" />
+  <text x="64" y="106" text-anchor="middle" fill="#f0e6d2" font-family="Georgia, serif" font-size="18" font-weight="700" letter-spacing="2">TLT</text>
+</svg>

@@ -1,0 +1,18 @@
+{
+  "name": "The Last Tavern",
+  "short_name": "Last Tavern",
+  "description": "RPG narrativo multijugador impulsado por IA (D&D 5e) con memoria persistente.",
+  "start_url": "/MAGI-DND/",
+  "scope": "/MAGI-DND/",
+  "display": "standalone",
+  "background_color": "#0b0907",
+  "theme_color": "#0e0b09",
+  "icons": [
+    {
+      "src": "/MAGI-DND/icons/tavern.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
