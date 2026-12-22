@@ -38,7 +38,7 @@ export class GeminiProvider implements AIProvider {
   private readonly apiKey: string;
   private readonly model: string;
 
-  constructor(apiKey: string, model = 'gemini-2.5-flash') {
+  constructor(apiKey: string, model = 'gemini-3.5-flash-lite') {
     this.apiKey = apiKey;
     this.model = model;
   }
@@ -154,7 +154,7 @@ export function createAIProvider(env: {
     if (!env.GEMINI_API_KEY) {
       throw new Error('GEMINI_API_KEY secret is not configured in Supabase Edge Functions.');
     }
-    return new GeminiProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL || 'gemini-2.5-flash');
+    return new GeminiProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL || 'gemini-3.5-flash-lite');
   }
   throw new Error(`Unsupported AI_PROVIDER: ${provider}`);
 }
