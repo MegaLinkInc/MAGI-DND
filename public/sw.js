@@ -1,9 +1,9 @@
-const CACHE_NAME = 'the-last-tavern-v1';
+const CACHE_NAME = 'the-last-tavern-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './manifest.webmanifest'])),
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./manifest.webmanifest'])),
   );
 });
 
@@ -36,6 +36,22 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // Network-first for HTML navigations so new deploys never load stale index.html referencing deleted bundles.
+  if (request.mode === 'navigate' || request.headers.get('accept')?.includes('text/html')) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request)),
+    );
     return;
   }
 
