@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { getRouteHash } from '@/app/router';
 import {
   IconCompass,
@@ -69,6 +69,8 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
   const [characters, setCharacters] = useState<Character[]>([]);
   const [events, setEvents] = useState<CampaignEvent[]>([]);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
+  const [liveStatus, setLiveStatus] = useState<'connecting' | 'live' | 'sync'>('connecting');
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const [selectedCharId, setSelectedCharId] = useState<string>('');
   const [actionText, setActionText] = useState('');
@@ -144,18 +146,37 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
     void refreshAll();
   }, [refreshAll]);
 
-  // Realtime subscription for messages, state, and presence
+  const syncMessagesAndState = useCallback(async () => {
+    try {
+      const [msgs, st] = await Promise.all([
+        listCampaignMessages(campaignId),
+        getCampaignState(campaignId),
+      ]);
+      setMessages(msgs);
+      if (st) setState(st);
+    } catch {
+      // Silent background sync; explicit actions surface errors.
+    }
+  }, [campaignId]);
+
+  // Realtime subscription for messages, state, characters, members, and presence
   useEffect(() => {
     if (!userId) return;
+    setLiveStatus('connecting');
     const client = requireSupabaseClient();
     const channel = client
       .channel(`campaign:${campaignId}`, { config: { presence: { key: userId } } })
       .on(
         'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages', filter: `campaign_id=eq.${campaignId}` },
+        { event: '*', schema: 'public', table: 'messages', filter: `campaign_id=eq.${campaignId}` },
         (payload) => {
-          const next = payload.new as ChatMessage;
-          setMessages((prev) => (prev.some((m) => m.id === next.id) ? prev : [...prev, next]));
+          if (payload.eventType === 'INSERT') {
+            const next = payload.new as ChatMessage;
+            setMessages((prev) => (prev.some((m) => m.id === next.id) ? prev : [...prev, next]));
+          } else if (payload.eventType === 'UPDATE') {
+            const updated = payload.new as ChatMessage;
+            setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+          }
         },
       )
       .on(
@@ -165,20 +186,58 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
           setState(payload.new as CampaignState);
         },
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'campaign_members', filter: `campaign_id=eq.${campaignId}` },
+        () => {
+          void listCampaignMembers(campaignId).then(setMembers).catch(() => {});
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'characters', filter: `campaign_id=eq.${campaignId}` },
+        () => {
+          void listCampaignCharacters(campaignId).then(setCharacters).catch(() => {});
+        },
+      )
       .on('presence', { event: 'sync' }, () => {
         const presenceState = channel.presenceState();
         setOnlineUserIds(new Set(Object.keys(presenceState)));
       })
       .subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
+          setLiveStatus('live');
           await channel.track({ user_id: userId, online_at: new Date().toISOString() });
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          setLiveStatus('sync');
         }
       });
 
+    // Safety-net polling when tab is visible so mobile/suspended sockets never miss messages.
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncMessagesAndState();
+      }
+    }, 6000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncMessagesAndState();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
+      window.clearInterval(pollId);
+      document.removeEventListener('visibilitychange', handleVisibility);
       void client.removeChannel(channel);
     };
-  }, [campaignId, userId]);
+  }, [campaignId, userId, syncMessagesAndState]);
+
+  // Auto-scroll to latest message
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages.length]);
 
   const handleSendAction = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -194,6 +253,8 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
         idempotencyKey: crypto.randomUUID(),
       });
       setActionText('');
+      // Immediately sync so the sender never waits on a delayed socket.
+      await syncMessagesAndState();
     } catch (err: unknown) {
       setError(formatError(err, 'Error al procesar acción con el Dungeon Master.'));
     } finally {
@@ -498,9 +559,14 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                 <IconCompass size={18} />
                 <span>{state?.current_location ?? 'Taberna "El Último Hogar"'}</span>
               </div>
-              <span className="pill">
-                <IconD20 size={13} /> D&amp;D 5e
-              </span>
+              <div className="actions-row" style={{ gap: '0.4rem' }}>
+                <span className={`pill ${liveStatus === 'live' ? 'ok' : 'warn'}`}>
+                  {liveStatus === 'live' ? 'En vivo' : liveStatus === 'connecting' ? 'Conectando' : 'Sincronizando'}
+                </span>
+                <span className="pill">
+                  <IconD20 size={13} /> D&amp;D 5e
+                </span>
+              </div>
             </header>
 
             <div className="chat-log" aria-live="polite">
@@ -534,6 +600,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                   );
                 })
               )}
+              <div ref={chatEndRef} />
             </div>
 
             <form className="chat-composer" onSubmit={handleSendAction}>
