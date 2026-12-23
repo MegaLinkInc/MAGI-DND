@@ -27,8 +27,9 @@ export interface AIProvider {
 
 interface GeminiResponse {
   candidates?: Array<{
+    finishReason?: string;
     content?: {
-      parts?: Array<{ text?: string }>;
+      parts?: Array<{ text?: string; thought?: boolean }>;
     };
   }>;
 }
@@ -50,7 +51,7 @@ export class GeminiProvider implements AIProvider {
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: {
         temperature: jsonMode ? 0.2 : 0.75,
-        maxOutputTokens: jsonMode ? 1024 : 1500,
+        maxOutputTokens: jsonMode ? 2048 : 4096,
         ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
       },
     });
@@ -73,8 +74,12 @@ export class GeminiProvider implements AIProvider {
 
       if (response.ok) {
         const data = (await response.json()) as GeminiResponse;
-        const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!text) {
+        const parts = data.candidates?.[0]?.content?.parts ?? [];
+        const text = parts
+          .filter((p) => !p.thought && typeof p.text === 'string')
+          .map((p) => p.text ?? '')
+          .join('');
+        if (!text.trim()) {
           throw new Error('Gemini returned an empty response.');
         }
         return jsonMode ? text.trim() : text.replace(/\\n/g, '\n').trim();
