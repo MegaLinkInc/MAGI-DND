@@ -133,4 +133,30 @@ describe('Campaign Memory Engine', () => {
     expect(ctx.recentEvents).toHaveLength(4);
     expect(ctx.sessionSummary?.length).toBe(200);
   });
+
+  it('preserves active partyMembers and distinct character authors in DM context', () => {
+    const state = createInitialCampaignState('camp-1');
+    const ctx = buildBoundedContext({
+      state,
+      partyMembers: [
+        { userName: 'Martin', characterName: 'Zemikiel', race: 'Aasimar', className: 'Paladin', level: 1, hp: '12/12', ac: 16, status: 'activo' },
+        { userName: 'Ulises', characterName: 'Ulises', race: 'Humano', className: 'Guerrero', level: 1, hp: '12/12', ac: 13, status: 'activo' },
+      ],
+      recentMessages: [
+        { role: 'player', author: 'Zemikiel (Paladin, jugador: Martin)', content: 'Caí del cielo sin recuerdos.', created_at: '2026-12-23T10:09:52Z' },
+        { role: 'player', author: 'Ulises (Guerrero, jugador: Ulises)', content: 'Saludo a Zemikiel', created_at: '2026-12-23T10:14:44Z' },
+      ],
+      recentEvents: [],
+      latestSummary: null,
+      entities: [],
+      secrets: [],
+      playerActionText: 'Saludo a Zemikiel',
+      includeSecrets: true,
+    });
+
+    expect(ctx.partyMembers).toHaveLength(2);
+    expect(ctx.partyMembers.map((p) => p.characterName)).toEqual(['Zemikiel', 'Ulises']);
+    expect(ctx.recentMessages[0]?.author).toContain('Zemikiel');
+    expect(ctx.recentMessages[1]?.author).toContain('Ulises');
+  });
 });

@@ -73,8 +73,20 @@ export interface ContextSecret {
   revealed_at: string | null;
 }
 
+export interface ContextPartyMember {
+  userName: string;
+  characterName: string | null;
+  race?: string;
+  className?: string;
+  level?: number;
+  hp?: string;
+  ac?: number;
+  status?: string;
+}
+
 export interface MemoryContextInput {
   state: CampaignStateRecord;
+  partyMembers?: ContextPartyMember[];
   recentMessages: ContextMessage[];
   recentEvents: CampaignEventRecord[];
   latestSummary: string | null;
@@ -100,6 +112,7 @@ export interface BoundedDmContext {
     activeConditions: string[];
     combat: CombatState | null;
   };
+  partyMembers: ContextPartyMember[];
   sessionSummary: string | null;
   recentEvents: Array<{ seq: number; type: string; summary: string }>;
   recentMessages: Array<{ role: string; author: string; content: string }>;
@@ -396,6 +409,7 @@ export function buildBoundedContext(input: MemoryContextInput): BoundedDmContext
       activeConditions: input.state.active_conditions,
       combat: input.state.combat_state,
     },
+    partyMembers: input.partyMembers ?? [],
     sessionSummary: trimmedSummary,
     recentEvents,
     recentMessages,

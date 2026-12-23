@@ -100,7 +100,7 @@ code {
   justify-content: space-between;
   gap: 1rem;
   padding: 0.75rem 1.5rem;
-  background: rgba(23, 18, 15, 0.94);
+  background: var(--tavern-bg);
   border-bottom: 1px solid var(--border-subtle);
 }
 

@@ -57,22 +57,22 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Forbidden: not a member of this campaign' }, 403);
     }
 
-    const [profileRes, charRes, settingsRes, stateRes, msgRes, evtRes, sumRes, entRes, secRes] =
+    const [allMembersRes, allCharsRes, settingsRes, stateRes, msgRes, evtRes, sumRes, entRes, secRes] =
       await Promise.all([
-        adminClient.from('profiles').select('display_name').eq('id', userId).maybeSingle(),
-        body.characterId
-          ? adminClient
-              .from('characters')
-              .select('name, race, class_name, level, hp_current, hp_max, armor_class, stats')
-              .eq('id', body.characterId)
-              .eq('campaign_id', campaignId)
-              .maybeSingle()
-          : Promise.resolve({ data: null }),
+        adminClient
+          .from('campaign_members')
+          .select('user_id, role, status, absence_behavior')
+          .eq('campaign_id', campaignId)
+          .neq('status', 'left'),
+        adminClient
+          .from('characters')
+          .select('id, owner_id, name, race, class_name, level, hp_current, hp_max, armor_class, is_alive, conditions')
+          .eq('campaign_id', campaignId),
         adminClient.from('campaign_settings').select('language, ai_provider').eq('campaign_id', campaignId).maybeSingle(),
         adminClient.from('campaign_state').select('*').eq('campaign_id', campaignId).maybeSingle(),
         adminClient
           .from('messages')
-          .select('role, content, created_at')
+          .select('role, sender_id, character_id, content, created_at')
           .eq('campaign_id', campaignId)
           .order('created_at', { ascending: false })
           .limit(12),
@@ -93,10 +93,69 @@ Deno.serve(async (req) => {
         adminClient.from('campaign_secrets').select('*').eq('campaign_id', campaignId).is('revealed_at', null).limit(10),
       ]);
 
-    const playerName = profileRes.data?.display_name ?? 'Aventurero';
-    const characterSummary = charRes.data
-      ? `${charRes.data.name}, ${charRes.data.race} ${charRes.data.class_name} Nv.${charRes.data.level}, HP ${charRes.data.hp_current}/${charRes.data.hp_max}, CA ${charRes.data.armor_class}`
-      : 'Sin personaje asignado';
+    const memberIds = Array.from(
+      new Set([
+        userId,
+        ...(allMembersRes.data ?? []).map((m) => m.user_id),
+        ...(allCharsRes.data ?? []).map((c) => c.owner_id),
+      ]),
+    );
+
+    const { data: profilesData } = await adminClient
+      .from('profiles')
+      .select('id, display_name')
+      .in('id', memberIds);
+
+    const profileNameById = new Map<string, string>();
+    for (const p of profilesData ?? []) {
+      profileNameById.set(p.id, p.display_name);
+    }
+
+    const characterById = new Map<string, NonNullable<typeof allCharsRes.data>[number]>();
+    for (const c of allCharsRes.data ?? []) {
+      characterById.set(c.id, c);
+    }
+
+    const memberByUserId = new Map<string, NonNullable<typeof allMembersRes.data>[number]>();
+    for (const m of allMembersRes.data ?? []) {
+      memberByUserId.set(m.user_id, m);
+    }
+
+    const partyMembers = (allCharsRes.data ?? []).map((c) => ({
+      userName: profileNameById.get(c.owner_id) ?? 'Jugador',
+      characterName: c.name,
+      race: c.race,
+      className: c.class_name,
+      level: c.level,
+      hp: `${c.hp_current}/${c.hp_max}`,
+      ac: c.armor_class,
+      status: !c.is_alive
+        ? 'caído'
+        : c.hp_current <= 0
+          ? 'inconsciente'
+          : memberByUserId.get(c.owner_id)?.status === 'absent'
+            ? `ausente (${memberByUserId.get(c.owner_id)?.absence_behavior ?? 'defensive'})`
+            : 'activo',
+    }));
+
+    // Include players who joined the campaign without creating a character yet.
+    const usersWithChars = new Set((allCharsRes.data ?? []).map((c) => c.owner_id));
+    for (const m of allMembersRes.data ?? []) {
+      if (!usersWithChars.has(m.user_id)) {
+        partyMembers.push({
+          userName: profileNameById.get(m.user_id) ?? 'Aventurero',
+          characterName: null,
+          status: m.status,
+        });
+      }
+    }
+
+    const actingUserName = profileNameById.get(userId) ?? 'Aventurero';
+    const actingChar = body.characterId ? characterById.get(body.characterId) : undefined;
+    const playerName = actingChar ? actingChar.name : actingUserName;
+    const characterSummary = actingChar
+      ? `${actingChar.name} (jugador: ${actingUserName}), ${actingChar.race} ${actingChar.class_name} Nv.${actingChar.level}, HP ${actingChar.hp_current}/${actingChar.hp_max}, CA ${actingChar.armor_class}`
+      : `${actingUserName} (sin personaje asignado)`;
     const language = settingsRes.data?.language === 'en' ? 'en' : 'es';
 
     const state = stateRes.data ?? createInitialCampaignState(campaignId);
@@ -128,12 +187,21 @@ Deno.serve(async (req) => {
 
     const context = buildBoundedContext({
       state,
-      recentMessages: (msgRes.data ?? []).reverse().map((m) => ({
-        role: m.role,
-        author: m.role === 'dm' ? 'Dungeon Master' : 'Jugador',
-        content: m.content,
-        created_at: m.created_at,
-      })),
+      partyMembers,
+      recentMessages: (msgRes.data ?? []).reverse().map((m) => {
+        if (m.role === 'dm') {
+          return { role: m.role, author: 'Dungeon Master', content: m.content, created_at: m.created_at };
+        }
+        if (m.role === 'system' || m.role === 'dice' || m.role === 'event') {
+          return { role: m.role, author: 'Sistema', content: m.content, created_at: m.created_at };
+        }
+        const msgChar = m.character_id ? characterById.get(m.character_id) : undefined;
+        const msgUser = m.sender_id ? profileNameById.get(m.sender_id) ?? 'Jugador' : 'Jugador';
+        const author = msgChar
+          ? `${msgChar.name} (${msgChar.class_name}, jugador: ${msgUser})`
+          : msgUser;
+        return { role: m.role, author, content: m.content, created_at: m.created_at };
+      }),
       recentEvents: evtRes.data ?? [],
       latestSummary: sumRes.data?.content ?? null,
       entities: entRes.data ?? [],
