@@ -15,12 +15,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v1
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          version: latest
+          node-version: '22'
 
       - name: Deploy Edge Functions
         env:
@@ -30,7 +28,7 @@ jobs:
             echo "::error::Missing SUPABASE_ACCESS_TOKEN repository secret."
             exit 1
           fi
-          supabase functions deploy campaign-create --remote=zfuurwypueuwffadqmuf --yes
-          supabase functions deploy campaign-join --remote=zfuurwypueuwffadqmuf --yes
-          supabase functions deploy process-action --remote=zfuurwypueuwffadqmuf --yes
-          supabase functions deploy campaign-summary --remote=zfuurwypueuwffadqmuf --yes
+          npx --yes supabase@latest functions deploy campaign-create --remote=zfuurwypueuwffadqmuf --yes
+          npx --yes supabase@latest functions deploy campaign-join --remote=zfuurwypueuwffadqmuf --yes
+          npx --yes supabase@latest functions deploy process-action --remote=zfuurwypueuwffadqmuf --yes
+          npx --yes supabase@latest functions deploy campaign-summary --remote=zfuurwypueuwffadqmuf --yes
