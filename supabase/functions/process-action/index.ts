@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { createAIProvider } from '../_shared/ai-provider.ts';
 import { handleCors, jsonResponse } from '../_shared/cors.ts';
 import { orchestrateDungeonMasterTurn } from '../_shared/dm-orchestrator.ts';
+import { applyCharacterDelta } from '../_shared/game-engine.ts';
 import {
   buildBoundedContext,
   createInitialCampaignState,
@@ -66,7 +67,7 @@ Deno.serve(async (req) => {
           .neq('status', 'left'),
         adminClient
           .from('characters')
-          .select('id, owner_id, name, race, class_name, level, hp_current, hp_max, armor_class, is_alive, conditions')
+          .select('id, owner_id, name, race, class_name, level, hp_current, hp_max, hp_temp, armor_class, xp, is_alive, conditions')
           .eq('campaign_id', campaignId),
         adminClient.from('campaign_settings').select('language, ai_provider').eq('campaign_id', campaignId).maybeSingle(),
         adminClient.from('campaign_state').select('*').eq('campaign_id', campaignId).maybeSingle(),
@@ -210,13 +211,103 @@ Deno.serve(async (req) => {
       includeSecrets: true,
     });
 
-    const { resolution, narration } = await orchestrateDungeonMasterTurn({
+    const characterByName = new Map<string, NonNullable<typeof allCharsRes.data>[number]>();
+    for (const c of allCharsRes.data ?? []) {
+      characterByName.set(c.name.trim().toLowerCase(), c);
+    }
+
+    const { resolution, appliedChanges, narration } = await orchestrateDungeonMasterTurn({
       ai,
       context,
       playerName,
       characterSummary,
       actionText,
       language,
+      applyCharacterUpdates: async (res) => {
+        const summaries: string[] = [];
+        for (const update of res.characterUpdates) {
+          const target = characterByName.get(update.characterName.trim().toLowerCase());
+          if (!target) continue;
+
+          const applied = applyCharacterDelta(
+            {
+              id: target.id,
+              name: target.name,
+              hp_current: target.hp_current,
+              hp_max: target.hp_max,
+              hp_temp: target.hp_temp ?? 0,
+              xp: target.xp ?? 0,
+              is_alive: target.is_alive,
+              conditions: Array.isArray(target.conditions) ? target.conditions.map(String) : [],
+            },
+            update,
+          );
+
+          await adminClient
+            .from('characters')
+            .update({
+              hp_current: applied.hpCurrent,
+              hp_temp: applied.hpTemp,
+              xp: applied.xp,
+              conditions: applied.conditions,
+            })
+            .eq('id', target.id)
+            .eq('campaign_id', campaignId);
+
+          // Update cached object so subsequent deltas for the same character stack cleanly.
+          target.hp_current = applied.hpCurrent;
+          target.hp_temp = applied.hpTemp;
+          target.xp = applied.xp;
+          target.conditions = applied.conditions;
+
+          for (const item of applied.addItems) {
+            const { data: existingItem } = await adminClient
+              .from('character_inventory')
+              .select('id, quantity')
+              .eq('character_id', target.id)
+              .ilike('item_name', item.name)
+              .maybeSingle();
+
+            if (existingItem) {
+              await adminClient
+                .from('character_inventory')
+                .update({ quantity: existingItem.quantity + item.quantity })
+                .eq('id', existingItem.id);
+            } else {
+              await adminClient.from('character_inventory').insert({
+                character_id: target.id,
+                item_name: item.name,
+                quantity: item.quantity,
+                description: item.description ?? '',
+              });
+            }
+          }
+
+          for (const item of applied.removeItems) {
+            const { data: existingItem } = await adminClient
+              .from('character_inventory')
+              .select('id, quantity')
+              .eq('character_id', target.id)
+              .ilike('item_name', item.name)
+              .maybeSingle();
+
+            if (existingItem) {
+              const nextQty = existingItem.quantity - item.quantity;
+              if (nextQty <= 0) {
+                await adminClient.from('character_inventory').delete().eq('id', existingItem.id);
+              } else {
+                await adminClient
+                  .from('character_inventory')
+                  .update({ quantity: nextQty })
+                  .eq('id', existingItem.id);
+              }
+            }
+          }
+
+          summaries.push(applied.summary);
+        }
+        return summaries;
+      },
     });
 
     // Commit atomically using optimistic locking & idempotency check
@@ -225,8 +316,14 @@ Deno.serve(async (req) => {
       p_expected_version: state.version,
       p_idempotency_key: `dm:${idempotencyKey}`,
       p_event_type: resolution.eventType,
-      p_event_payload: resolution.eventPayload,
-      p_event_summary: resolution.eventSummary,
+      p_event_payload: {
+        ...resolution.eventPayload,
+        ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
+      },
+      p_event_summary:
+        appliedChanges.length > 0
+          ? `${resolution.eventSummary} (${appliedChanges.join(' | ')})`
+          : resolution.eventSummary,
       p_dm_message: narration,
       p_new_location: resolution.newLocation,
       p_actor_user_id: userId,
@@ -236,6 +333,17 @@ Deno.serve(async (req) => {
 
     if (commitError) {
       return jsonResponse({ error: commitError.message }, 409);
+    }
+
+    // Emit a visible system message whenever character HP/XP/conditions/inventory change.
+    if (appliedChanges.length > 0) {
+      await adminClient.from('messages').insert({
+        campaign_id: campaignId,
+        role: 'system',
+        content: appliedChanges.join('\n'),
+        status: 'processed',
+        idempotency_key: `sys:${idempotencyKey}`,
+      });
     }
 
     // Record public/secret dice roll if generated
@@ -277,6 +385,7 @@ Deno.serve(async (req) => {
     return jsonResponse({
       ok: true,
       commit: commitData,
+      appliedChanges,
       roll: resolution.rollResult && !resolution.rollResult.isSecret ? resolution.rollResult : null,
       narration,
     });

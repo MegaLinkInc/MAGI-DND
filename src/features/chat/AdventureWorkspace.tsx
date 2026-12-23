@@ -20,6 +20,7 @@ import {
   getCampaignState,
   listCampaignCharacters,
   listCampaignEvents,
+  listCampaignInventory,
   listCampaignMembers,
   listCampaignMessages,
   listMessageReactions,
@@ -44,6 +45,7 @@ import type {
   CampaignState,
   CampaignStatus,
   Character,
+  CharacterInventoryItem,
   ChatMessage,
   MessageReaction,
 } from '@/types/database';
@@ -77,6 +79,8 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
   const [state, setState] = useState<CampaignState | null>(null);
   const [members, setMembers] = useState<CampaignMember[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
+  const [inventory, setInventory] = useState<CharacterInventoryItem[]>([]);
+  const [jsonSheetCharId, setJsonSheetCharId] = useState<string | null>(null);
   const [events, setEvents] = useState<CampaignEvent[]>([]);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [liveStatus, setLiveStatus] = useState<'connecting' | 'live' | 'sync'>('connecting');
@@ -143,6 +147,8 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
       setMembers(mems);
       setCharacters(chars);
       setEvents(evts);
+      const invItems = await listCampaignInventory(chars.map((c) => c.id));
+      setInventory(invItems);
 
       const mine = chars.find((c) => c.owner_id === session.user.id);
       if (mine) setSelectedCharId(mine.id);
@@ -160,14 +166,18 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
 
   const syncMessagesAndState = useCallback(async () => {
     try {
-      const [msgs, reacts, st] = await Promise.all([
+      const [msgs, reacts, st, chars] = await Promise.all([
         listCampaignMessages(campaignId),
         listMessageReactions(campaignId),
         getCampaignState(campaignId),
+        listCampaignCharacters(campaignId),
       ]);
       setMessages(msgs);
       setReactions(reacts);
+      setCharacters(chars);
       if (st) setState(st);
+      const invItems = await listCampaignInventory(chars.map((c) => c.id));
+      setInventory(invItems);
     } catch {
       // Silent background sync; explicit actions surface errors.
     }
@@ -850,34 +860,101 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                   </p>
                 ) : (
                   <div className="party-stack">
-                    {characters.map((c) => (
-                      <div key={c.id} className="form-stack" style={{ gap: '0.5rem' }}>
-                        <CharacterAvatar
-                          character={c}
-                          isOnline={onlineUserIds.has(c.owner_id)}
-                          absenceBehavior={memberByUserId.get(c.owner_id)?.absence_behavior}
-                          compact
-                        />
-                        <div className="stats-grid" aria-label={`Atributos de ${c.name}`}>
-                          {(
-                            [
-                              ['STR', c.stats.str],
-                              ['DEX', c.stats.dex],
-                              ['CON', c.stats.con],
-                              ['INT', c.stats.int],
-                              ['WIS', c.stats.wis],
-                              ['CHA', c.stats.cha],
-                            ] as const
-                          ).map(([label, val]) => (
-                            <div key={label} className="stat-box">
-                              <span className="stat-box-label">{label}</span>
-                              <span className="stat-box-val">{val}</span>
-                              <span className="stat-box-mod">{modLabel(val)}</span>
-                            </div>
-                          ))}
+                    {characters.map((c) => {
+                      const charItems = inventory.filter((item) => item.character_id === c.id);
+                      const showingJson = jsonSheetCharId === c.id;
+                      const sheetJson = {
+                        name: c.name,
+                        race: c.race,
+                        class: c.class_name,
+                        level: c.level,
+                        xp: c.xp,
+                        hp: { current: c.hp_current, max: c.hp_max, temp: c.hp_temp },
+                        armorClass: c.armor_class,
+                        proficiencyBonus: c.proficiency_bonus,
+                        stats: c.stats,
+                        skills: c.skills,
+                        spells: c.spells,
+                        conditions: c.conditions,
+                        inventory: charItems.map((i) => ({
+                          name: i.item_name,
+                          quantity: i.quantity,
+                          equipped: i.equipped,
+                        })),
+                      };
+
+                      return (
+                        <div key={c.id} className="form-stack" style={{ gap: '0.5rem' }}>
+                          <CharacterAvatar
+                            character={c}
+                            isOnline={onlineUserIds.has(c.owner_id)}
+                            absenceBehavior={memberByUserId.get(c.owner_id)?.absence_behavior}
+                            compact
+                          />
+                          <div className="stats-grid" aria-label={`Atributos de ${c.name}`}>
+                            {(
+                              [
+                                ['STR', c.stats.str],
+                                ['DEX', c.stats.dex],
+                                ['CON', c.stats.con],
+                                ['INT', c.stats.int],
+                                ['WIS', c.stats.wis],
+                                ['CHA', c.stats.cha],
+                              ] as const
+                            ).map(([label, val]) => (
+                              <div key={label} className="stat-box">
+                                <span className="stat-box-label">{label}</span>
+                                <span className="stat-box-val">{val}</span>
+                                <span className="stat-box-mod">{modLabel(val)}</span>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="actions-row" style={{ justifyContent: 'space-between', gap: '0.4rem' }}>
+                            <span className="muted-text" style={{ fontSize: '0.76rem' }}>
+                              XP: {c.xp} · Objetos: {charItems.length}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn-ghost"
+                              style={{ minHeight: 28, padding: '0.15rem 0.5rem', fontSize: '0.74rem' }}
+                              onClick={() => setJsonSheetCharId(showingJson ? null : c.id)}
+                            >
+                              {showingJson ? 'Ocultar JSON' : 'Ver JSON'}
+                            </button>
+                          </div>
+
+                          {charItems.length > 0 && (
+                            <ul className="status-list" aria-label={`Inventario de ${c.name}`}>
+                              {charItems.map((item) => (
+                                <li key={item.id} className="status-item" style={{ padding: '0.35rem 0.6rem', fontSize: '0.78rem' }}>
+                                  <span>{item.item_name}</span>
+                                  <code>x{item.quantity}</code>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+
+                          {showingJson && (
+                            <pre
+                              style={{
+                                margin: 0,
+                                padding: '0.65rem',
+                                borderRadius: 'var(--radius-sm)',
+                                background: 'var(--tavern-bg)',
+                                border: '1px solid var(--border-subtle)',
+                                color: 'var(--parchment)',
+                                fontSize: '0.72rem',
+                                overflowX: 'auto',
+                                maxHeight: '220px',
+                              }}
+                            >
+                              {JSON.stringify(sheetJson, null, 2)}
+                            </pre>
+                          )}
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 

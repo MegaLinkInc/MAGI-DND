@@ -16,6 +16,7 @@ export interface AIProvider {
     actionText: string;
     eventSummary: string;
     rollResult: RollResult | null;
+    appliedChanges?: string[];
     language: 'es' | 'en';
   }): Promise<string>;
   summarizeSession(input: {
@@ -104,8 +105,12 @@ export class GeminiProvider implements AIProvider {
     const prompt = [
       'Eres el motor de interpretación de reglas D&D 5e de "The Last Tavern".',
       'Analiza la acción del jugador y devuelve SOLO JSON válido con esta estructura:',
-      '{"intent":"narrative|skill_check|attack|saving_throw|movement|rest","summary":"resumen breve","requiresRoll":boolean,"roll":{"die":"d4|d6|d8|d10|d12|d20|d100","count":1,"modifier":0,"dc":12,"mode":"normal|advantage|disadvantage","checkType":"string","isSecret":false},"proposedLocation":null}',
-      'NO inventes el resultado del dado. NO modifiques HP ni inventario directamente.',
+      '{"intent":"narrative|skill_check|attack|saving_throw|movement|rest","summary":"resumen breve","requiresRoll":boolean,"roll":{"die":"d4|d6|d8|d10|d12|d20|d100","count":1,"modifier":0,"dc":12,"mode":"normal|advantage|disadvantage","checkType":"string","isSecret":false},"proposedLocation":null,"characterUpdates":[{"characterName":"nombre exacto en partyMembers","hpDelta":0,"xpDelta":0,"addConditions":[],"removeConditions":[],"addItems":[{"name":"objeto","quantity":1}],"removeItems":[]}]}',
+      'REGLAS:',
+      '- Si un enemigo golpea, hay una trampa, veneno, curación, descanso o el personaje obtiene/usa un objeto o XP, propón el delta en `characterUpdates`.',
+      '- `hpDelta` es negativo para daño (ej: -4) y positivo para curación (ej: +6). Nunca sobrescribas HP directamente.',
+      '- Usa los nombres EXACTOS de `partyMembers`. Si no hay cambios de ficha, deja `"characterUpdates": []`.',
+      '- NO inventes el resultado del dado.',
       `Contexto: ${JSON.stringify(input.context)}`,
       `Jugador: ${input.playerName} (${input.characterSummary})`,
       `Acción: ${input.actionText}`,
@@ -122,6 +127,7 @@ export class GeminiProvider implements AIProvider {
     actionText: string;
     eventSummary: string;
     rollResult: RollResult | null;
+    appliedChanges?: string[];
     language: 'es' | 'en';
   }): Promise<string> {
     const langInstruction =
@@ -132,6 +138,11 @@ export class GeminiProvider implements AIProvider {
     const rollLine = input.rollResult
       ? `Tirada CONFIRMADA por backend (no la cambies): ${input.rollResult.checkType} ${input.rollResult.count}${input.rollResult.die} + ${input.rollResult.modifier} = ${input.rollResult.total} (${input.rollResult.outcome}${input.rollResult.dc !== null ? ` vs DC ${input.rollResult.dc}` : ''}).`
       : 'No se requirió tirada de dados.';
+
+    const changesLine =
+      input.appliedChanges && input.appliedChanges.length > 0
+        ? `Cambios CONFIRMADOS en fichas (ya aplicados en base de datos, respétalos): ${input.appliedChanges.join(' | ')}.`
+        : 'Sin cambios numéricos en las fichas en este turno.';
 
     const prompt = [
       'Eres el Dungeon Master de "The Last Tavern" (D&D 5e).',
@@ -146,6 +157,7 @@ export class GeminiProvider implements AIProvider {
       `Acción actual de ${input.playerName}: ${input.actionText}`,
       `Evento validado: ${input.eventSummary}`,
       rollLine,
+      changesLine,
       'Termina con una pregunta breve o gancho para que los jugadores decidan qué hacer.',
     ].join('\n');
 

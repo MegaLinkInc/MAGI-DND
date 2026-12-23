@@ -137,3 +137,13 @@ export interface MessageReaction {
   emoji: string;
   created_at: string;
 }
+
+export interface CharacterInventoryItem {
+  id: string;
+  character_id: string;
+  item_name: string;
+  quantity: number;
+  weight: number;
+  description: string;
+  equipped: boolean;
+}

@@ -4,6 +4,7 @@ import type {
   CampaignMember,
   CampaignState,
   Character,
+  CharacterInventoryItem,
   ChatMessage,
   MessageReaction,
 } from '@/types/database';
@@ -234,4 +235,19 @@ export async function toggleMessageReaction(input: {
   });
   if (error) throw error;
   return 'added';
+}
+
+export async function listCampaignInventory(
+  characterIds: string[],
+): Promise<CharacterInventoryItem[]> {
+  if (characterIds.length === 0) return [];
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('character_inventory')
+    .select('id, character_id, item_name, quantity, weight, description, equipped')
+    .in('character_id', characterIds)
+    .order('item_name', { ascending: true });
+
+  if (error) return [];
+  return (data ?? []) as CharacterInventoryItem[];
 }

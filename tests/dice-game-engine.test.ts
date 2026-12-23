@@ -5,7 +5,12 @@ import {
   proficiencyBonusForLevel,
   secureRollDie,
 } from '../supabase/functions/_shared/dice-service';
-import { resolveIntent, sanitizeProposedIntent } from '../supabase/functions/_shared/game-engine';
+import {
+  applyCharacterDelta,
+  resolveIntent,
+  sanitizeCharacterUpdates,
+  sanitizeProposedIntent,
+} from '../supabase/functions/_shared/game-engine';
 
 describe('D&D 5e DiceService', () => {
   it('calculates D&D 5e ability modifiers and proficiency bonus', () => {
@@ -85,5 +90,43 @@ describe('GameEngine validation', () => {
     );
     expect(succeededMove.eventType).toBe('location_changed');
     expect(succeededMove.newLocation).toBe('Lado Norte');
+  });
+
+  it('applies character damage absorbing hp_temp first, clamps bounds, and tracks conditions/items', () => {
+    const updates = sanitizeCharacterUpdates([
+      {
+        characterName: 'Ulises',
+        hpDelta: -7,
+        xpDelta: 50,
+        addConditions: ['envenenado'],
+        removeConditions: ['bendecido'],
+        addItems: [{ name: 'Poción de curación', quantity: 1 }],
+        removeItems: [{ name: 'Antorcha', quantity: 1 }],
+      },
+      { characterName: 'SinCambios', hpDelta: 0, xpDelta: 0 },
+    ]);
+
+    expect(updates).toHaveLength(1);
+    const applied = applyCharacterDelta(
+      {
+        id: 'char-1',
+        name: 'Ulises',
+        hp_current: 12,
+        hp_max: 12,
+        hp_temp: 3,
+        xp: 100,
+        is_alive: true,
+        conditions: ['bendecido'],
+      },
+      updates[0]!,
+    );
+
+    expect(applied.hpTemp).toBe(0);
+    expect(applied.hpCurrent).toBe(8);
+    expect(applied.xp).toBe(150);
+    expect(applied.conditions).toEqual(['envenenado']);
+    expect(applied.summary).toContain('-7 HP (8/12)');
+    expect(applied.summary).toContain('+50 XP');
+    expect(applied.summary).toContain('+1x Poción de curación');
   });
 });
