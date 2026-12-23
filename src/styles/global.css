@@ -959,7 +959,201 @@ code {
 
 .party-stack {
   display: grid;
-  gap: 0.6rem;
+  gap: 0.65rem;
+}
+
+.char-accordion {
+  border-radius: var(--radius-md);
+  background: var(--dark-oak);
+  border: 1px solid rgba(128, 97, 58, 0.28);
+  overflow: hidden;
+  transition: border-color var(--transition-fast);
+}
+
+.char-accordion.expanded,
+.char-accordion:hover {
+  border-color: var(--antique-gold);
+}
+
+.char-accordion-trigger {
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+}
+
+.char-accordion-trigger .avatar-card {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.char-accordion-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.74rem;
+  color: var(--muted-parchment);
+  background: rgba(23, 18, 15, 0.45);
+  border-top: 1px solid rgba(128, 97, 58, 0.18);
+}
+
+.char-chevron {
+  display: inline-block;
+  transition: transform var(--transition-fast);
+  color: var(--candlelight);
+}
+
+.char-chevron.open {
+  transform: rotate(180deg);
+}
+
+.inventory-drawer {
+  padding: 0.8rem;
+  display: grid;
+  gap: 0.7rem;
+  background: rgba(23, 18, 15, 0.45);
+  border-top: 1px solid var(--border-subtle);
+  animation: fadeSlideIn 180ms ease;
+}
+
+.inventory-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.inventory-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.inventory-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.84rem;
+  color: var(--candlelight);
+}
+
+.inventory-mini-btn {
+  min-height: 28px !important;
+  padding: 0.15rem 0.5rem !important;
+  font-size: 0.74rem !important;
+}
+
+.inventory-add-form {
+  gap: 0.55rem;
+  padding: 0.7rem;
+}
+
+.inventory-add-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.inventory-empty {
+  margin: 0;
+  padding: 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px dashed rgba(128, 97, 58, 0.35);
+  color: var(--muted-parchment);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.inventory-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.inventory-item {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: var(--radius-sm);
+  background: var(--tavern-bg);
+  border: 1px solid rgba(128, 97, 58, 0.25);
+}
+
+.inventory-item.equipped {
+  border-color: rgba(126, 155, 104, 0.55);
+}
+
+.inventory-item-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.84rem;
+}
+
+.inventory-item-desc {
+  margin: 0.18rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted-parchment);
+}
+
+.inventory-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+}
+
+.qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--dark-oak);
+  overflow: hidden;
+}
+
+.qty-stepper button {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  background: transparent;
+  color: var(--candlelight);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.qty-stepper button:hover:not(:disabled) {
+  background: var(--leather-brown);
+}
+
+.qty-stepper span {
+  min-width: 22px;
+  text-align: center;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.inventory-json {
+  margin: 0;
+  padding: 0.65rem;
+  border-radius: var(--radius-sm);
+  background: var(--tavern-bg);
+  border: 1px solid var(--border-subtle);
+  color: var(--parchment);
+  font-size: 0.72rem;
+  overflow-x: auto;
+  max-height: 220px;
 }
 
 .avatar-card {

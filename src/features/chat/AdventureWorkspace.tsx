@@ -13,6 +13,7 @@ import {
 import { FormattedMessage } from '@/components/FormattedMessage';
 import { parseChatCommand } from '@/features/chat/chatCommands';
 import { CharacterAvatar } from '@/features/characters/CharacterAvatar';
+import { CharacterInventoryDrawer } from '@/features/characters/CharacterInventoryDrawer';
 import { getCurrentSession } from '@/services/auth';
 import { formatError } from '@/services/errors';
 import {
@@ -62,11 +63,6 @@ const STATUS_META: Record<CampaignStatus, { label: string; tone: string }> = {
   archived: { label: 'Finalizada', tone: '' },
 };
 
-function modLabel(score: number): string {
-  const m = Math.floor((score - 10) / 2);
-  return m >= 0 ? `+${m}` : `${m}`;
-}
-
 export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
   const [mobilePane, setMobilePane] = useState<MobilePane>('chat');
   const [sideTab, setSideTab] = useState<SideTab>('characters');
@@ -80,7 +76,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
   const [members, setMembers] = useState<CampaignMember[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [inventory, setInventory] = useState<CharacterInventoryItem[]>([]);
-  const [jsonSheetCharId, setJsonSheetCharId] = useState<string | null>(null);
+  const [expandedCharId, setExpandedCharId] = useState<string | null>(null);
   const [events, setEvents] = useState<CampaignEvent[]>([]);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [liveStatus, setLiveStatus] = useState<'connecting' | 'live' | 'sync'>('connecting');
@@ -868,95 +864,43 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                   <div className="party-stack">
                     {characters.map((c) => {
                       const charItems = inventory.filter((item) => item.character_id === c.id);
-                      const showingJson = jsonSheetCharId === c.id;
-                      const sheetJson = {
-                        name: c.name,
-                        race: c.race,
-                        class: c.class_name,
-                        level: c.level,
-                        xp: c.xp,
-                        hp: { current: c.hp_current, max: c.hp_max, temp: c.hp_temp },
-                        armorClass: c.armor_class,
-                        proficiencyBonus: c.proficiency_bonus,
-                        stats: c.stats,
-                        skills: c.skills,
-                        spells: c.spells,
-                        conditions: c.conditions,
-                        inventory: charItems.map((i) => ({
-                          name: i.item_name,
-                          quantity: i.quantity,
-                          equipped: i.equipped,
-                        })),
-                      };
+                      const isExpanded = expandedCharId === c.id;
+                      const isMine = Boolean(userId && c.owner_id === userId);
 
                       return (
-                        <div key={c.id} className="form-stack" style={{ gap: '0.5rem' }}>
-                          <CharacterAvatar
-                            character={c}
-                            isOnline={onlineUserIds.has(c.owner_id)}
-                            absenceBehavior={memberByUserId.get(c.owner_id)?.absence_behavior}
-                            compact
-                          />
-                          <div className="stats-grid" aria-label={`Atributos de ${c.name}`}>
-                            {(
-                              [
-                                ['STR', c.stats.str],
-                                ['DEX', c.stats.dex],
-                                ['CON', c.stats.con],
-                                ['INT', c.stats.int],
-                                ['WIS', c.stats.wis],
-                                ['CHA', c.stats.cha],
-                              ] as const
-                            ).map(([label, val]) => (
-                              <div key={label} className="stat-box">
-                                <span className="stat-box-label">{label}</span>
-                                <span className="stat-box-val">{val}</span>
-                                <span className="stat-box-mod">{modLabel(val)}</span>
-                              </div>
-                            ))}
-                          </div>
+                        <div
+                          key={c.id}
+                          className={`char-accordion ${isExpanded ? 'expanded' : ''}`}
+                        >
+                          <button
+                            type="button"
+                            className="char-accordion-trigger"
+                            aria-expanded={isExpanded}
+                            onClick={() => setExpandedCharId(isExpanded ? null : c.id)}
+                          >
+                            <CharacterAvatar
+                              character={c}
+                              isOnline={onlineUserIds.has(c.owner_id)}
+                              absenceBehavior={memberByUserId.get(c.owner_id)?.absence_behavior}
+                              compact
+                            />
+                            <div className="char-accordion-hint">
+                              <span>
+                                Inventario · {charItems.length}{' '}
+                                {charItems.length === 1 ? 'objeto' : 'objetos'}
+                              </span>
+                              <span className={`char-chevron ${isExpanded ? 'open' : ''}`}>▾</span>
+                            </div>
+                          </button>
 
-                          <div className="actions-row" style={{ justifyContent: 'space-between', gap: '0.4rem' }}>
-                            <span className="muted-text" style={{ fontSize: '0.76rem' }}>
-                              XP: {c.xp} · Objetos: {charItems.length}
-                            </span>
-                            <button
-                              type="button"
-                              className="btn btn-ghost"
-                              style={{ minHeight: 28, padding: '0.15rem 0.5rem', fontSize: '0.74rem' }}
-                              onClick={() => setJsonSheetCharId(showingJson ? null : c.id)}
-                            >
-                              {showingJson ? 'Ocultar JSON' : 'Ver JSON'}
-                            </button>
-                          </div>
-
-                          {charItems.length > 0 && (
-                            <ul className="status-list" aria-label={`Inventario de ${c.name}`}>
-                              {charItems.map((item) => (
-                                <li key={item.id} className="status-item" style={{ padding: '0.35rem 0.6rem', fontSize: '0.78rem' }}>
-                                  <span>{item.item_name}</span>
-                                  <code>x{item.quantity}</code>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-
-                          {showingJson && (
-                            <pre
-                              style={{
-                                margin: 0,
-                                padding: '0.65rem',
-                                borderRadius: 'var(--radius-sm)',
-                                background: 'var(--tavern-bg)',
-                                border: '1px solid var(--border-subtle)',
-                                color: 'var(--parchment)',
-                                fontSize: '0.72rem',
-                                overflowX: 'auto',
-                                maxHeight: '220px',
-                              }}
-                            >
-                              {JSON.stringify(sheetJson, null, 2)}
-                            </pre>
+                          {isExpanded && (
+                            <CharacterInventoryDrawer
+                              character={c}
+                              items={charItems}
+                              canEdit={isMine}
+                              isArchived={isArchived}
+                              onChanged={syncMessagesAndState}
+                            />
                           )}
                         </div>
                       );
