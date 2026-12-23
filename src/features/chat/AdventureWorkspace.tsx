@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { getRouteHash } from '@/app/router';
+import { CharacterAvatar } from '@/features/characters/CharacterAvatar';
 import { getCurrentSession } from '@/services/auth';
+import { formatError } from '@/services/errors';
 import {
   createCharacter,
   getCampaignState,
@@ -12,16 +14,32 @@ import {
   submitPlayerAction,
   updateAbsenceBehavior,
 } from '@/services/repositories/adventure';
+import {
+  deleteCampaign,
+  getCampaign,
+  listCampaignInvitations,
+  updateCampaignStatus,
+  type CampaignInvitation,
+} from '@/services/repositories/campaigns';
 import { requireSupabaseClient } from '@/services/supabase';
 import type {
+  Campaign,
   CampaignEvent,
   CampaignMember,
   CampaignState,
+  CampaignStatus,
   Character,
   ChatMessage,
 } from '@/types/database';
 
-type WorkspaceTab = 'chat' | 'characters' | 'history';
+type WorkspaceTab = 'chat' | 'characters' | 'history' | 'room';
+
+const STATUS_LABELS: Record<CampaignStatus, string> = {
+  lobby: 'En espera (Lobby)',
+  active: 'Activa',
+  paused: 'Pausada',
+  archived: 'Finalizada',
+};
 
 function modLabel(score: number): string {
   const m = Math.floor((score - 10) / 2);
@@ -31,25 +49,44 @@ function modLabel(score: number): string {
 export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
   const [tab, setTab] = useState<WorkspaceTab>('chat');
   const [userId, setUserId] = useState<string | null>(null);
+  const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [invitations, setInvitations] = useState<CampaignInvitation[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [state, setState] = useState<CampaignState | null>(null);
   const [members, setMembers] = useState<CampaignMember[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [events, setEvents] = useState<CampaignEvent[]>([]);
-  const [onlineCount, setOnlineCount] = useState(0);
+  const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
 
   const [selectedCharId, setSelectedCharId] = useState<string>('');
   const [actionText, setActionText] = useState('');
   const [summaryText, setSummaryText] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Character creation fields
   const [charName, setCharName] = useState('');
   const [charRace, setCharRace] = useState('Humano');
   const [charClass, setCharClass] = useState('Guerrero');
   const [charLevel, setCharLevel] = useState(1);
+
+  const isOwner = Boolean(campaign && userId && campaign.owner_id === userId);
+  const isArchived = campaign?.status === 'archived';
+
+  const characterById = useMemo(() => {
+    const map = new Map<string, Character>();
+    for (const c of characters) map.set(c.id, c);
+    return map;
+  }, [characters]);
+
+  const memberByUserId = useMemo(() => {
+    const map = new Map<string, CampaignMember>();
+    for (const m of members) map.set(m.user_id, m);
+    return map;
+  }, [members]);
 
   const refreshAll = useCallback(async () => {
     setLoading(true);
@@ -62,7 +99,9 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
       }
       setUserId(session.user.id);
 
-      const [msgs, st, mems, chars, evts] = await Promise.all([
+      const [camp, invs, msgs, st, mems, chars, evts] = await Promise.all([
+        getCampaign(campaignId),
+        listCampaignInvitations(campaignId),
         listCampaignMessages(campaignId),
         getCampaignState(campaignId),
         listCampaignMembers(campaignId),
@@ -70,6 +109,8 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
         listCampaignEvents(campaignId),
       ]);
 
+      setCampaign(camp);
+      setInvitations(invs);
       setMessages(msgs);
       setState(st);
       setMembers(mems);
@@ -79,7 +120,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
       const mine = chars.find((c) => c.owner_id === session.user.id);
       if (mine) setSelectedCharId(mine.id);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'No se pudo cargar la campaña.');
+      setError(formatError(err, 'No se pudo cargar la campaña.'));
     } finally {
       setLoading(false);
     }
@@ -112,7 +153,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
       )
       .on('presence', { event: 'sync' }, () => {
         const presenceState = channel.presenceState();
-        setOnlineCount(Object.keys(presenceState).length);
+        setOnlineUserIds(new Set(Object.keys(presenceState)));
       })
       .subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
@@ -130,6 +171,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
     if (!actionText.trim()) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       await submitPlayerAction({
         campaignId,
@@ -139,7 +181,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
       });
       setActionText('');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error al procesar acción con el Dungeon Master.');
+      setError(formatError(err, 'Error al procesar acción con el Dungeon Master.'));
     } finally {
       setBusy(false);
     }
@@ -150,6 +192,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
     if (!userId) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       const created = await createCharacter({
         campaignId,
@@ -165,8 +208,9 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
       setCharacters((prev) => [...prev, created]);
       setSelectedCharId(created.id);
       setCharName('');
+      setNotice(`Personaje "${created.name}" guardado.`);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'No se pudo crear el personaje.');
+      setError(formatError(err, 'No se pudo crear el personaje.'));
     } finally {
       setBusy(false);
     }
@@ -179,9 +223,60 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
       const result = await requestCampaignSummary(campaignId);
       setSummaryText(result.summary);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'No se pudo generar el resumen.');
+      setError(formatError(err, 'No se pudo generar el resumen.'));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleStatusChange = async (nextStatus: CampaignStatus) => {
+    if (
+      nextStatus === 'archived' &&
+      !window.confirm('¿Finalizar esta campaña? Podrás seguir consultando su historial, pero quedará marcada como finalizada.')
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await updateCampaignStatus(campaignId, nextStatus);
+      setCampaign(updated);
+      setNotice(`Estado actualizado a: ${STATUS_LABELS[nextStatus]}.`);
+    } catch (err: unknown) {
+      setError(formatError(err, 'No se pudo actualizar el estado de la campaña.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteCampaign = async () => {
+    const label = campaign?.title ?? 'esta campaña';
+    if (
+      !window.confirm(
+        `¿Eliminar permanentemente "${label}"? Se borrarán mensajes, personajes y eventos. Esta acción no se puede deshacer.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteCampaign(campaignId);
+      window.location.hash = getRouteHash('campaigns');
+    } catch (err: unknown) {
+      setError(formatError(err, 'No se pudo eliminar la campaña. Verifica que aplicaste 0004_campaign_delete_policy.sql.'));
+      setBusy(false);
+    }
+  };
+
+  const handleCopyInvite = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+      setTimeout(() => setCopiedCode(null), 2000);
+    } catch {
+      setNotice(`Código de invitación: ${code}`);
     }
   };
 
@@ -198,14 +293,14 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
       <section className="card">
         <div className="section-header" style={{ marginBottom: '0.75rem' }}>
           <div>
-            <h2>{state?.current_location ?? 'Taberna "El Último Hogar"'}</h2>
+            <h2>{campaign?.title ?? state?.current_location ?? 'Taberna "El Último Hogar"'}</h2>
             <p className="muted-text" style={{ fontSize: '0.84rem' }}>
-              {members.length} miembros · {onlineCount} en línea · Versión de estado{' '}
-              <code>v{state?.version ?? 0}</code>
+              {state?.current_location ?? 'Taberna "El Último Hogar"'} · {members.length} miembros ·{' '}
+              {onlineUserIds.size} en línea · <code>v{state?.version ?? 0}</code>
             </p>
           </div>
           <div className="tab-group" role="tablist">
-            {(['chat', 'characters', 'history'] as WorkspaceTab[]).map((t) => (
+            {(['chat', 'characters', 'history', 'room'] as WorkspaceTab[]).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -214,14 +309,27 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                 className={`tab-btn ${tab === t ? 'active' : ''}`}
                 onClick={() => setTab(t)}
               >
-                {t === 'chat' ? 'Chat DM' : t === 'characters' ? 'Personajes' : 'Historial'}
+                {t === 'chat'
+                  ? 'Chat DM'
+                  : t === 'characters'
+                    ? 'Personajes'
+                    : t === 'history'
+                      ? 'Historial'
+                      : 'Sala'}
               </button>
             ))}
           </div>
         </div>
-        <a href={getRouteHash('campaigns')} style={{ fontSize: '0.84rem' }}>
-          ← Volver a campañas
-        </a>
+        <div className="actions-row" style={{ justifyContent: 'space-between', marginTop: 0 }}>
+          <a href={getRouteHash('campaigns')} style={{ fontSize: '0.84rem' }}>
+            ← Volver a campañas
+          </a>
+          {campaign && (
+            <span className={`pill ${campaign.status === 'active' ? 'ok' : campaign.status === 'archived' ? 'warn' : ''}`}>
+              {STATUS_LABELS[campaign.status]}
+            </span>
+          )}
+        </div>
       </section>
 
       {error && (
@@ -229,66 +337,101 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
           {error}
         </p>
       )}
+      {notice && (
+        <p className="feedback ok" role="status">
+          {notice}
+        </p>
+      )}
 
       {tab === 'chat' && (
-        <section className="card form-stack">
-          <div className="chat-log" aria-live="polite">
-            {messages.length === 0 ? (
-              <p className="muted-text">
-                La taberna está en silencio. Escribe tu primera acción para que el Dungeon Master
-                comience la historia.
-              </p>
-            ) : (
-              messages.map((msg) => (
-                <article key={msg.id} className={`chat-msg role-${msg.role}`}>
-                  <header className="chat-msg-meta">
-                    <strong>
-                      {msg.role === 'dm'
-                        ? 'Dungeon Master'
-                        : msg.role === 'dice'
-                          ? 'Tirada de dados'
-                          : msg.role === 'system'
-                            ? 'Sistema'
-                            : 'Jugador'}
-                    </strong>
-                    <span>{new Date(msg.created_at).toLocaleTimeString()}</span>
-                  </header>
-                  <p>{msg.content}</p>
-                </article>
-              ))
-            )}
-          </div>
+        <>
+          {characters.length > 0 && (
+            <section className="party-strip" aria-label="Estado del grupo">
+              {characters.map((c) => (
+                <CharacterAvatar
+                  key={c.id}
+                  character={c}
+                  isOnline={onlineUserIds.has(c.owner_id)}
+                  absenceBehavior={memberByUserId.get(c.owner_id)?.absence_behavior}
+                  compact
+                />
+              ))}
+            </section>
+          )}
 
-          <form className="form-stack" onSubmit={handleSendAction}>
-            {characters.length > 0 && (
+          <section className="card form-stack">
+            <div className="chat-log" aria-live="polite">
+              {messages.length === 0 ? (
+                <p className="muted-text">
+                  La taberna está en silencio. Escribe tu primera acción para que el Dungeon Master
+                  comience la historia.
+                </p>
+              ) : (
+                messages.map((msg) => {
+                  const char = msg.character_id ? characterById.get(msg.character_id) : undefined;
+                  const authorLabel =
+                    msg.role === 'dm'
+                      ? 'Dungeon Master'
+                      : msg.role === 'dice'
+                        ? 'Tirada de dados'
+                        : msg.role === 'system'
+                          ? 'Sistema'
+                          : char
+                            ? `${char.name} (${char.class_name})`
+                            : 'Jugador';
+                  return (
+                    <article key={msg.id} className={`chat-msg role-${msg.role}`}>
+                      <header className="chat-msg-meta">
+                        <strong>{authorLabel}</strong>
+                        <span>{new Date(msg.created_at).toLocaleTimeString()}</span>
+                      </header>
+                      <p>{msg.content}</p>
+                    </article>
+                  );
+                })
+              )}
+            </div>
+
+            <form className="form-stack" onSubmit={handleSendAction}>
+              {characters.length > 0 && (
+                <label className="field">
+                  <span>Actuar como</span>
+                  <select value={selectedCharId} onChange={(e) => setSelectedCharId(e.target.value)}>
+                    <option value="">(Sin personaje asignado)</option>
+                    {characters.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} — {c.class_name} Nv.{c.level}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label className="field">
-                <span>Actuar como</span>
-                <select value={selectedCharId} onChange={(e) => setSelectedCharId(e.target.value)}>
-                  <option value="">(Sin personaje asignado)</option>
-                  {characters.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} — {c.class_name} Nv.{c.level}
-                    </option>
-                  ))}
-                </select>
+                <span>Tu acción</span>
+                <textarea
+                  rows={2}
+                  value={actionText}
+                  onChange={(e) => setActionText(e.target.value)}
+                  placeholder={
+                    isArchived
+                      ? 'Esta campaña ya fue finalizada.'
+                      : 'Ej. Me acerco a la barra y pregunto por los rumores de la cripta...'
+                  }
+                  maxLength={1500}
+                  disabled={isArchived}
+                  required
+                />
               </label>
-            )}
-            <label className="field">
-              <span>Tu acción</span>
-              <textarea
-                rows={2}
-                value={actionText}
-                onChange={(e) => setActionText(e.target.value)}
-                placeholder="Ej. Me acerco a la barra y pregunto por los rumores de la cripta..."
-                maxLength={1500}
-                required
-              />
-            </label>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? 'El DM está narrando...' : 'Enviar acción'}
-            </button>
-          </form>
-        </section>
+              <button type="submit" className="btn btn-primary" disabled={busy || isArchived}>
+                {isArchived
+                  ? 'Campaña finalizada'
+                  : busy
+                    ? 'El DM está narrando...'
+                    : 'Enviar acción'}
+              </button>
+            </form>
+          </section>
+        </>
       )}
 
       {tab === 'characters' && (
@@ -299,15 +442,18 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
               <p className="muted-text">Aún no hay personajes creados en esta campaña.</p>
             ) : (
               characters.map((c) => (
-                <article key={c.id} className="status-item" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-                  <div className="section-header" style={{ marginBottom: '0.25rem' }}>
-                    <strong>{c.name}</strong>
-                    <span className="pill">
-                      {c.race} · {c.class_name} Nv.{c.level}
-                    </span>
-                  </div>
-                  <div className="muted-text" style={{ fontSize: '0.84rem' }}>
-                    HP {c.hp_current}/{c.hp_max} · CA {c.armor_class} · Comp. +{c.proficiency_bonus}
+                <article
+                  key={c.id}
+                  className="status-item"
+                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.6rem' }}
+                >
+                  <CharacterAvatar
+                    character={c}
+                    isOnline={onlineUserIds.has(c.owner_id)}
+                    absenceBehavior={memberByUserId.get(c.owner_id)?.absence_behavior}
+                  />
+                  <div className="muted-text" style={{ fontSize: '0.82rem' }}>
+                    {c.race} · Comp. +{c.proficiency_bonus} · Vel. {c.speed} pies
                   </div>
                   <div className="stats-grid">
                     <span>STR {c.stats.str} ({modLabel(c.stats.str)})</span>
@@ -349,7 +495,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                     required
                   />
                 </label>
-                <button type="submit" className="btn btn-primary" disabled={busy}>
+                <button type="submit" className="btn btn-primary" disabled={busy || isArchived}>
                   Guardar personaje
                 </button>
               </form>
@@ -362,14 +508,22 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    onClick={() => void updateAbsenceBehavior(campaignId, userId, 'defensive')}
+                    onClick={async () => {
+                      await updateAbsenceBehavior(campaignId, userId, 'defensive');
+                      setNotice('Modo ausencia actualizado: Defensivo.');
+                      await refreshAll();
+                    }}
                   >
                     Defensivo
                   </button>
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    onClick={() => void updateAbsenceBehavior(campaignId, userId, 'skip')}
+                    onClick={async () => {
+                      await updateAbsenceBehavior(campaignId, userId, 'skip');
+                      setNotice('Modo ausencia actualizado: Omitir turno.');
+                      await refreshAll();
+                    }}
                   >
                     Omitir turno
                   </button>
@@ -384,7 +538,12 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
         <section className="card form-stack">
           <div className="section-header" style={{ marginBottom: 0 }}>
             <h3>Historial y resumen de campaña</h3>
-            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void handleGenerateSummary()}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={busy}
+              onClick={() => void handleGenerateSummary()}
+            >
               Generar resumen
             </button>
           </div>
@@ -408,6 +567,139 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
             )}
           </ul>
         </section>
+      )}
+
+      {tab === 'room' && (
+        <div className="grid-2" style={{ alignItems: 'start' }}>
+          <section className="card form-stack">
+            <h3>Información de la sala</h3>
+            <ul className="status-list">
+              <li className="status-item">
+                <span>Título</span>
+                <strong>{campaign?.title ?? '—'}</strong>
+              </li>
+              <li className="status-item">
+                <span>Estado</span>
+                <span className="pill">{campaign ? STATUS_LABELS[campaign.status] : '—'}</span>
+              </li>
+              <li className="status-item">
+                <span>Ubicación actual</span>
+                <span>{state?.current_location ?? '—'}</span>
+              </li>
+              <li className="status-item">
+                <span>Miembros / Capacidad</span>
+                <span>
+                  {members.length} / {campaign?.max_players ?? 6}
+                </span>
+              </li>
+              <li className="status-item">
+                <span>En línea ahora</span>
+                <span>{onlineUserIds.size}</span>
+              </li>
+              <li className="status-item">
+                <span>Versión de estado</span>
+                <code>v{state?.version ?? 0}</code>
+              </li>
+              <li className="status-item">
+                <span>Último evento</span>
+                <code>#{state?.last_event_sequence ?? 0}</code>
+              </li>
+            </ul>
+            {campaign?.description && (
+              <p className="muted-text" style={{ fontSize: '0.9rem' }}>
+                {campaign.description}
+              </p>
+            )}
+          </section>
+
+          <div className="form-stack">
+            <section className="card form-stack">
+              <h3>Invitar jugadores</h3>
+              {invitations.length === 0 ? (
+                <p className="muted-text">
+                  {isOwner
+                    ? 'No hay códigos activos para esta campaña.'
+                    : 'Solo el creador de la campaña puede ver el código de invitación.'}
+                </p>
+              ) : (
+                invitations.map((inv) => (
+                  <div key={inv.id} className="invite-code-box">
+                    <div>
+                      <code>{inv.code}</code>
+                      <div className="muted-text" style={{ fontSize: '0.78rem' }}>
+                        Usos: {inv.uses_count}
+                        {inv.max_uses ? ` / ${inv.max_uses}` : ''}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => void handleCopyInvite(inv.code)}
+                    >
+                      {copiedCode === inv.code ? 'Copiado' : 'Copiar'}
+                    </button>
+                  </div>
+                ))
+              )}
+            </section>
+
+            {isOwner && campaign && (
+              <section className="card form-stack">
+                <h3>Administrar campaña</h3>
+                <div className="actions-row" style={{ justifyContent: 'flex-start', marginTop: 0 }}>
+                  {campaign.status === 'lobby' && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={busy}
+                      onClick={() => void handleStatusChange('active')}
+                    >
+                      Iniciar campaña
+                    </button>
+                  )}
+                  {campaign.status === 'active' && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={busy}
+                      onClick={() => void handleStatusChange('paused')}
+                    >
+                      Pausar
+                    </button>
+                  )}
+                  {campaign.status === 'paused' && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={busy}
+                      onClick={() => void handleStatusChange('active')}
+                    >
+                      Reanudar
+                    </button>
+                  )}
+                  {campaign.status !== 'archived' && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={busy}
+                      onClick={() => void handleStatusChange('archived')}
+                    >
+                      Finalizar campaña
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    disabled={busy}
+                    onClick={() => void handleDeleteCampaign()}
+                  >
+                    Eliminar campaña
+                  </button>
+                </div>
+              </section>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
