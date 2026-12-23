@@ -15,11 +15,11 @@ export async function listCampaignMessages(campaignId: string): Promise<ChatMess
     .from('messages')
     .select('*')
     .eq('campaign_id', campaignId)
-    .order('created_at', { ascending: true })
-    .limit(100);
+    .order('created_at', { ascending: false })
+    .limit(200);
 
   if (error) throw error;
-  return (data ?? []) as ChatMessage[];
+  return ((data ?? []) as ChatMessage[]).reverse();
 }
 
 export async function getCampaignState(campaignId: string): Promise<CampaignState | null> {
