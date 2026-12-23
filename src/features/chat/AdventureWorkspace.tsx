@@ -384,7 +384,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
           className={`tab-btn ${mobilePane === 'room' ? 'active' : ''}`}
           onClick={() => setMobilePane('room')}
         >
-          <IconInfo size={14} /> Sala
+          <IconInfo size={15} /> Sala
         </button>
         <button
           type="button"
@@ -393,7 +393,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
           className={`tab-btn ${mobilePane === 'chat' ? 'active' : ''}`}
           onClick={() => setMobilePane('chat')}
         >
-          <IconScroll size={14} /> Chat DM
+          <IconScroll size={15} /> Chat
         </button>
         <button
           type="button"
@@ -402,7 +402,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
           className={`tab-btn ${mobilePane === 'party' ? 'active' : ''}`}
           onClick={() => setMobilePane('party')}
         >
-          <IconUsers size={14} /> Grupo
+          <IconUsers size={15} /> Grupo
         </button>
       </div>
 
@@ -556,14 +556,17 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
           <div className="card chat-card">
             <header className="chat-card-header">
               <div className="room-location-title">
-                <IconCompass size={18} />
-                <span>{state?.current_location ?? 'Taberna "El Último Hogar"'}</span>
-              </div>
-              <div className="actions-row" style={{ gap: '0.4rem' }}>
-                <span className={`pill ${liveStatus === 'live' ? 'ok' : 'warn'}`}>
-                  {liveStatus === 'live' ? 'En vivo' : liveStatus === 'connecting' ? 'Conectando' : 'Sincronizando'}
+                <IconCompass size={16} style={{ flexShrink: 0 }} />
+                <span className="truncate-text">
+                  {state?.current_location ?? 'Taberna "El Último Hogar"'}
                 </span>
-                <span className="pill">
+              </div>
+              <div className="actions-row chat-header-badges" style={{ gap: '0.4rem' }}>
+                <span className={`pill live-pill ${liveStatus === 'live' ? 'ok' : 'warn'}`}>
+                  <span className={`live-dot ${liveStatus === 'live' ? 'ok' : 'warn'}`} />
+                  {liveStatus === 'live' ? 'En vivo' : liveStatus === 'connecting' ? '...' : 'Sync'}
+                </span>
+                <span className="pill hide-mobile-inline">
                   <IconD20 size={13} /> D&amp;D 5e
                 </span>
               </div>
@@ -605,14 +608,14 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
 
             <form className="chat-composer" onSubmit={handleSendAction}>
               {characters.length > 0 && (
-                <label className="field" style={{ gap: '0.2rem' }}>
-                  <span style={{ fontSize: '0.78rem' }}>Actuar como</span>
+                <label className="composer-actor-row">
+                  <span className="composer-actor-label">Como:</span>
                   <select
                     value={selectedCharId}
                     onChange={(e) => setSelectedCharId(e.target.value)}
-                    style={{ minHeight: 36, padding: '0.35rem 0.65rem', fontSize: '0.86rem' }}
+                    aria-label="Actuar como personaje"
                   >
-                    <option value="">(Sin personaje asignado)</option>
+                    <option value="">Sin personaje</option>
                     {characters.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} — {c.class_name} Nv.{c.level}
@@ -636,9 +639,14 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                   disabled={isArchived}
                   required
                 />
-                <button type="submit" className="btn btn-primary" disabled={busy || isArchived}>
-                  <IconSend size={16} />
-                  {busy ? 'Narrando...' : 'Enviar'}
+                <button
+                  type="submit"
+                  className="btn btn-primary chat-send-btn"
+                  disabled={busy || isArchived}
+                  aria-label={busy ? 'Narrando' : 'Enviar acción'}
+                >
+                  <IconSend size={18} />
+                  <span className="chat-send-label">{busy ? 'Narrando...' : 'Enviar'}</span>
                 </button>
               </div>
             </form>

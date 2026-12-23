@@ -41,23 +41,34 @@ export function App() {
   const isRoom = route.name === 'campaign';
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${isRoom ? 'in-room' : ''}`}>
       <header className="topbar">
-        <a className="brand" href={getRouteHash('landing')}>
-          <span className="brand-mark" aria-hidden="true">
-            <IconFlame size={18} />
-          </span>
-          <span>The Last Tavern</span>
-        </a>
+        <div className="topbar-left">
+          {isRoom && (
+            <a
+              className="mobile-back-btn"
+              href={getRouteHash('campaigns')}
+              aria-label="Volver a campañas"
+            >
+              ←
+            </a>
+          )}
+          <a className="brand" href={getRouteHash('landing')}>
+            <span className="brand-mark" aria-hidden="true">
+              <IconFlame size={17} />
+            </span>
+            <span>The Last Tavern</span>
+          </a>
+        </div>
 
-        <nav className="nav-links" aria-label="Navegación principal">
+        <nav className={`nav-links ${isRoom ? 'hide-on-room-mobile' : ''}`} aria-label="Navegación principal">
           {NAV_ITEMS.map(({ name, label, icon: Icon }) => (
             <a
               key={name}
               href={getRouteHash(name)}
               className={`nav-link ${route.name === name || (isRoom && name === 'campaigns') ? 'active' : ''}`}
             >
-              <Icon size={16} />
+              <Icon size={18} />
               <span>{label}</span>
             </a>
           ))}
@@ -72,7 +83,7 @@ export function App() {
         {route.name === 'status' && <StatusView />}
       </main>
 
-      <footer className="footer">
+      <footer className={`footer ${isRoom ? 'hide-on-room-mobile' : ''}`}>
         The Last Tavern · D&amp;D 5e · La historia pertenece a los jugadores; la memoria pertenece al
         sistema.
       </footer>
