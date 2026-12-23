@@ -865,7 +865,6 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                     {characters.map((c) => {
                       const charItems = inventory.filter((item) => item.character_id === c.id);
                       const isExpanded = expandedCharId === c.id;
-                      const isMine = Boolean(userId && c.owner_id === userId);
 
                       return (
                         <div
@@ -894,13 +893,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                           </button>
 
                           {isExpanded && (
-                            <CharacterInventoryDrawer
-                              character={c}
-                              items={charItems}
-                              canEdit={isMine}
-                              isArchived={isArchived}
-                              onChanged={syncMessagesAndState}
-                            />
+                            <CharacterInventoryDrawer character={c} items={charItems} />
                           )}
                         </div>
                       );
