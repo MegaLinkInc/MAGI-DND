@@ -1,15 +1,28 @@
 import { useEffect, useState } from 'react';
 import { getRouteHash, parseHashRoute, type AppRoute } from '@/app/router';
+import {
+  IconBook,
+  IconCompass,
+  IconD20,
+  IconFlame,
+  IconKey,
+  IconShield,
+  IconUsers,
+} from '@/components/Icons';
 import { AuthPanel } from '@/features/auth/AuthPanel';
 import { CampaignsPanel } from '@/features/campaigns/CampaignsPanel';
 import { AdventureWorkspace } from '@/features/chat/AdventureWorkspace';
 import { getPublicAppConfig } from '@/services/env';
 
-const NAV_ITEMS: Array<{ name: Exclude<AppRoute['name'], 'campaign'>; label: string }> = [
-  { name: 'landing', label: 'Inicio' },
-  { name: 'campaigns', label: 'Campañas' },
-  { name: 'auth', label: 'Acceso' },
-  { name: 'status', label: 'Estado técnico' },
+const NAV_ITEMS: Array<{
+  name: Exclude<AppRoute['name'], 'campaign'>;
+  label: string;
+  icon: typeof IconFlame;
+}> = [
+  { name: 'landing', label: 'Taberna', icon: IconFlame },
+  { name: 'campaigns', label: 'Campañas', icon: IconCompass },
+  { name: 'auth', label: 'Acceso', icon: IconKey },
+  { name: 'status', label: 'Estado', icon: IconShield },
 ];
 
 export function App() {
@@ -25,30 +38,33 @@ export function App() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
+  const isRoom = route.name === 'campaign';
+
   return (
     <div className="app-shell">
       <header className="topbar">
         <a className="brand" href={getRouteHash('landing')}>
           <span className="brand-mark" aria-hidden="true">
-            TLT
+            <IconFlame size={18} />
           </span>
           <span>The Last Tavern</span>
         </a>
 
         <nav className="nav-links" aria-label="Navegación principal">
-          {NAV_ITEMS.map((item) => (
+          {NAV_ITEMS.map(({ name, label, icon: Icon }) => (
             <a
-              key={item.name}
-              href={getRouteHash(item.name)}
-              className={`nav-link ${route.name === item.name ? 'active' : ''}`}
+              key={name}
+              href={getRouteHash(name)}
+              className={`nav-link ${route.name === name || (isRoom && name === 'campaigns') ? 'active' : ''}`}
             >
-              {item.label}
+              <Icon size={16} />
+              <span>{label}</span>
             </a>
           ))}
         </nav>
       </header>
 
-      <main className="page-container">
+      <main className={`page-container ${isRoom ? 'wide' : ''}`}>
         {route.name === 'landing' && <LandingView />}
         {route.name === 'auth' && <AuthPanel />}
         {route.name === 'campaigns' && <CampaignsPanel />}
@@ -57,52 +73,68 @@ export function App() {
       </main>
 
       <footer className="footer">
-        The Last Tavern · D&amp;D 5e · Supabase + Gemini · La memoria pertenece al sistema.
+        The Last Tavern · D&amp;D 5e · La historia pertenece a los jugadores; la memoria pertenece al
+        sistema.
       </footer>
     </div>
   );
 }
 
 function LandingView() {
+  const heroBg = `url(${import.meta.env.BASE_URL}images/tavern-hero.jpg)`;
+
   return (
     <>
-      <section className="card hero">
-        <span className="pill">Fase 2 · Supabase listo</span>
-        <h1>The Last Tavern</h1>
-        <p className="hero-subtitle">
-          RPG narrativo multijugador e impulsado por IA bajo reglas de D&amp;D 5e. Las campañas
-          viven en PostgreSQL con memoria persistente, dados criptográficos y juego asíncrono.
-        </p>
-        <div className="actions-row">
-          <a className="btn btn-primary" href={getRouteHash('auth')}>
-            Acceso de jugadores
-          </a>
-          <a className="btn btn-secondary" href={getRouteHash('status')}>
-            Ver estado de fases
-          </a>
+      <section className="hero-banner" style={{ backgroundImage: heroBg }}>
+        <div className="hero-banner-content">
+          <span className="pill">The Golden Tavern · D&amp;D 5e</span>
+          <h1>The Last Tavern</h1>
+          <p>
+            Un refugio entre aventuras. Reúne a tu grupo, cruza la puerta de madera oscura y vive
+            campañas multijugador dirigidas por un Dungeon Master con memoria persistente.
+          </p>
+          <div className="actions-row">
+            <a className="btn btn-primary" href={getRouteHash('campaigns')}>
+              <IconCompass size={17} />
+              Entrar a las campañas
+            </a>
+            <a className="btn btn-secondary" href={getRouteHash('auth')}>
+              <IconKey size={17} />
+              Acceso de jugadores
+            </a>
+          </div>
         </div>
       </section>
 
-      <section className="grid-3" aria-label="Pilares arquitectónicos">
+      <section className="grid-3" aria-label="Pilares de la experiencia">
         <article className="card feature-card">
+          <div className="feature-icon">
+            <IconBook size={18} />
+          </div>
           <h3>Memoria fuera de la IA</h3>
           <p>
-            Estado actual, eventos confirmados, resúmenes de sesión, entidades del mundo y secretos
-            privados del Dungeon Master en PostgreSQL.
+            Estado, eventos confirmados, resúmenes de sesión, entidades del mundo y secretos
+            privados del Dungeon Master resguardados en PostgreSQL.
           </p>
         </article>
         <article className="card feature-card">
+          <div className="feature-icon">
+            <IconD20 size={18} />
+          </div>
           <h3>D&amp;D 5e determinista</h3>
           <p>
-            Las tiradas de dados se ejecutan en el backend con aleatoriedad criptográfica. El modelo
-            Gemini interpreta y narra; no altera el estado.
+            Las tiradas de dados se resuelven en el servidor con aleatoriedad criptográfica. Gemini
+            interpreta y narra; la memoria y las reglas deciden.
           </p>
         </article>
         <article className="card feature-card">
+          <div className="feature-icon">
+            <IconUsers size={18} />
+          </div>
           <h3>Multijugador asíncrono</h3>
           <p>
-            Chat compartido con Supabase Realtime para jugar en grupo aunque no todos estén
-            conectados al mismo tiempo.
+            Chat compartido en tiempo real para que la aventura avance aunque no todos estén
+            conectados en la misma hora.
           </p>
         </article>
       </section>
@@ -118,7 +150,7 @@ function StatusView() {
       <section className="card">
         <div className="section-header">
           <h2>Entorno actual</h2>
-          <span className="pill ok">Fases 1–6 implementadas</span>
+          <span className="pill ok">The Golden Tavern v1.0</span>
         </div>
         <ul className="status-list">
           <li className="status-item">
@@ -128,10 +160,6 @@ function StatusView() {
           <li className="status-item">
             <span>Base path (GitHub Pages)</span>
             <code>{config.basePath}</code>
-          </li>
-          <li className="status-item">
-            <span>Enrutamiento</span>
-            <code>Hash routing</code>
           </li>
           <li className="status-item">
             <span>Sistema de reglas</span>
@@ -158,7 +186,7 @@ function StatusView() {
 
       <section className="card">
         <div className="section-header">
-          <h2>Hoja de ruta</h2>
+          <h2>Fases del proyecto</h2>
         </div>
         <ul className="status-list">
           <li className="status-item">
@@ -182,7 +210,7 @@ function StatusView() {
             <span className="pill ok">Lista</span>
           </li>
           <li className="status-item">
-            <span>Fase 6 — Personajes 5e, ausencias y resúmenes</span>
+            <span>Fase 6 — Personajes, Sala y Avatares</span>
             <span className="pill ok">Lista</span>
           </li>
         </ul>

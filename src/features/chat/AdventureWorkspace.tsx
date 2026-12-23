@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { getRouteHash } from '@/app/router';
+import {
+  IconCompass,
+  IconCopy,
+  IconD20,
+  IconInfo,
+  IconScroll,
+  IconSend,
+  IconShield,
+  IconUsers,
+} from '@/components/Icons';
 import { CharacterAvatar } from '@/features/characters/CharacterAvatar';
 import { getCurrentSession } from '@/services/auth';
 import { formatError } from '@/services/errors';
@@ -32,13 +42,14 @@ import type {
   ChatMessage,
 } from '@/types/database';
 
-type WorkspaceTab = 'chat' | 'characters' | 'history' | 'room';
+type MobilePane = 'room' | 'chat' | 'party';
+type SideTab = 'characters' | 'history';
 
-const STATUS_LABELS: Record<CampaignStatus, string> = {
-  lobby: 'En espera (Lobby)',
-  active: 'Activa',
-  paused: 'Pausada',
-  archived: 'Finalizada',
+const STATUS_META: Record<CampaignStatus, { label: string; tone: string }> = {
+  lobby: { label: 'Lobby', tone: 'info' },
+  active: { label: 'Activa', tone: 'ok' },
+  paused: { label: 'Pausada', tone: 'warn' },
+  archived: { label: 'Finalizada', tone: '' },
 };
 
 function modLabel(score: number): string {
@@ -47,7 +58,8 @@ function modLabel(score: number): string {
 }
 
 export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
-  const [tab, setTab] = useState<WorkspaceTab>('chat');
+  const [mobilePane, setMobilePane] = useState<MobilePane>('chat');
+  const [sideTab, setSideTab] = useState<SideTab>('characters');
   const [userId, setUserId] = useState<string | null>(null);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [invitations, setInvitations] = useState<CampaignInvitation[]>([]);
@@ -62,6 +74,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
   const [actionText, setActionText] = useState('');
   const [summaryText, setSummaryText] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [showCreateChar, setShowCreateChar] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,6 +132,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
 
       const mine = chars.find((c) => c.owner_id === session.user.id);
       if (mine) setSelectedCharId(mine.id);
+      if (chars.length === 0) setShowCreateChar(true);
     } catch (err: unknown) {
       setError(formatError(err, 'No se pudo cargar la campaña.'));
     } finally {
@@ -208,7 +222,8 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
       setCharacters((prev) => [...prev, created]);
       setSelectedCharId(created.id);
       setCharName('');
-      setNotice(`Personaje "${created.name}" guardado.`);
+      setShowCreateChar(false);
+      setNotice(`Personaje "${created.name}" se unió a la mesa.`);
     } catch (err: unknown) {
       setError(formatError(err, 'No se pudo crear el personaje.'));
     } finally {
@@ -232,7 +247,9 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
   const handleStatusChange = async (nextStatus: CampaignStatus) => {
     if (
       nextStatus === 'archived' &&
-      !window.confirm('¿Finalizar esta campaña? Podrás seguir consultando su historial, pero quedará marcada como finalizada.')
+      !window.confirm(
+        '¿Finalizar esta campaña? Podrás consultar su historial, pero quedará marcada como finalizada.',
+      )
     ) {
       return;
     }
@@ -242,7 +259,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
     try {
       const updated = await updateCampaignStatus(campaignId, nextStatus);
       setCampaign(updated);
-      setNotice(`Estado actualizado a: ${STATUS_LABELS[nextStatus]}.`);
+      setNotice(`Estado actualizado a: ${STATUS_META[nextStatus].label}.`);
     } catch (err: unknown) {
       setError(formatError(err, 'No se pudo actualizar el estado de la campaña.'));
     } finally {
@@ -265,7 +282,12 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
       await deleteCampaign(campaignId);
       window.location.hash = getRouteHash('campaigns');
     } catch (err: unknown) {
-      setError(formatError(err, 'No se pudo eliminar la campaña. Verifica que aplicaste 0004_campaign_delete_policy.sql.'));
+      setError(
+        formatError(
+          err,
+          'No se pudo eliminar la campaña. Verifica haber ejecutado 0004_campaign_delete_policy.sql.',
+        ),
+      );
       setBusy(false);
     }
   };
@@ -288,49 +310,40 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
     );
   }
 
+  const statusMeta = campaign ? STATUS_META[campaign.status] : STATUS_META.lobby;
+
   return (
     <div className="form-stack">
-      <section className="card">
-        <div className="section-header" style={{ marginBottom: '0.75rem' }}>
-          <div>
-            <h2>{campaign?.title ?? state?.current_location ?? 'Taberna "El Último Hogar"'}</h2>
-            <p className="muted-text" style={{ fontSize: '0.84rem' }}>
-              {state?.current_location ?? 'Taberna "El Último Hogar"'} · {members.length} miembros ·{' '}
-              {onlineUserIds.size} en línea · <code>v{state?.version ?? 0}</code>
-            </p>
-          </div>
-          <div className="tab-group" role="tablist">
-            {(['chat', 'characters', 'history', 'room'] as WorkspaceTab[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={tab === t}
-                className={`tab-btn ${tab === t ? 'active' : ''}`}
-                onClick={() => setTab(t)}
-              >
-                {t === 'chat'
-                  ? 'Chat DM'
-                  : t === 'characters'
-                    ? 'Personajes'
-                    : t === 'history'
-                      ? 'Historial'
-                      : 'Sala'}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="actions-row" style={{ justifyContent: 'space-between', marginTop: 0 }}>
-          <a href={getRouteHash('campaigns')} style={{ fontSize: '0.84rem' }}>
-            ← Volver a campañas
-          </a>
-          {campaign && (
-            <span className={`pill ${campaign.status === 'active' ? 'ok' : campaign.status === 'archived' ? 'warn' : ''}`}>
-              {STATUS_LABELS[campaign.status]}
-            </span>
-          )}
-        </div>
-      </section>
+      {/* Mobile pane switcher */}
+      <div className="room-mobile-nav tab-group" role="tablist" aria-label="Secciones de la sala">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === 'room'}
+          className={`tab-btn ${mobilePane === 'room' ? 'active' : ''}`}
+          onClick={() => setMobilePane('room')}
+        >
+          <IconInfo size={14} /> Sala
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === 'chat'}
+          className={`tab-btn ${mobilePane === 'chat' ? 'active' : ''}`}
+          onClick={() => setMobilePane('chat')}
+        >
+          <IconScroll size={14} /> Chat DM
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === 'party'}
+          className={`tab-btn ${mobilePane === 'party' ? 'active' : ''}`}
+          onClick={() => setMobilePane('party')}
+        >
+          <IconUsers size={14} /> Grupo
+        </button>
+      </div>
 
       {error && (
         <p className="feedback error" role="alert">
@@ -343,28 +356,158 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
         </p>
       )}
 
-      {tab === 'chat' && (
-        <>
-          {characters.length > 0 && (
-            <section className="party-strip" aria-label="Estado del grupo">
-              {characters.map((c) => (
-                <CharacterAvatar
-                  key={c.id}
-                  character={c}
-                  isOnline={onlineUserIds.has(c.owner_id)}
-                  absenceBehavior={memberByUserId.get(c.owner_id)?.absence_behavior}
-                  compact
-                />
-              ))}
-            </section>
-          )}
+      <div className="room-layout">
+        {/* LEFT SIDEBAR: Campaign info, Invite & Controls */}
+        <aside className={`room-sidebar ${mobilePane !== 'room' ? 'hide-mobile' : ''}`}>
+          <section className="card form-stack">
+            <a href={getRouteHash('campaigns')} className="muted-text" style={{ fontSize: '0.82rem' }}>
+              ← Volver a campañas
+            </a>
+            <div style={{ display: 'grid', gap: '0.4rem' }}>
+              <h2 style={{ fontSize: '1.2rem' }}>{campaign?.title ?? 'Campaña'}</h2>
+              <div>
+                <span className={`pill ${statusMeta.tone}`}>{statusMeta.label}</span>
+              </div>
+              {campaign?.description && (
+                <p className="muted-text" style={{ fontSize: '0.84rem' }}>
+                  {campaign.description}
+                </p>
+              )}
+            </div>
+
+            <ul className="status-list">
+              <li className="status-item">
+                <span>Miembros</span>
+                <strong>
+                  {members.length} / {campaign?.max_players ?? 6}
+                </strong>
+              </li>
+              <li className="status-item">
+                <span>En línea</span>
+                <strong style={{ color: 'var(--success)' }}>{onlineUserIds.size}</strong>
+              </li>
+              <li className="status-item">
+                <span>Estado</span>
+                <code>v{state?.version ?? 0}</code>
+              </li>
+              <li className="status-item">
+                <span>Eventos</span>
+                <code>#{state?.last_event_sequence ?? 0}</code>
+              </li>
+            </ul>
+          </section>
 
           <section className="card form-stack">
+            <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <IconUsers size={16} /> Invitaciones
+            </h3>
+            {invitations.length === 0 ? (
+              <p className="muted-text" style={{ fontSize: '0.82rem' }}>
+                {isOwner
+                  ? 'Sin códigos activos.'
+                  : 'Solo el creador puede ver el código de invitación.'}
+              </p>
+            ) : (
+              invitations.map((inv) => (
+                <div key={inv.id} className="invite-code-box">
+                  <div>
+                    <code>{inv.code}</code>
+                    <div className="muted-text" style={{ fontSize: '0.72rem' }}>
+                      Usos: {inv.uses_count}
+                      {inv.max_uses ? ` / ${inv.max_uses}` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ minHeight: 34, padding: '0.3rem 0.6rem', fontSize: '0.8rem' }}
+                    onClick={() => void handleCopyInvite(inv.code)}
+                  >
+                    <IconCopy size={14} />
+                    {copiedCode === inv.code ? 'Copiado' : 'Copiar'}
+                  </button>
+                </div>
+              ))
+            )}
+          </section>
+
+          {isOwner && campaign && (
+            <section className="card form-stack">
+              <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <IconShield size={16} /> Administración
+              </h3>
+              <div className="form-stack">
+                {campaign.status === 'lobby' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={busy}
+                    onClick={() => void handleStatusChange('active')}
+                  >
+                    Iniciar campaña
+                  </button>
+                )}
+                {campaign.status === 'active' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={busy}
+                    onClick={() => void handleStatusChange('paused')}
+                  >
+                    Pausar campaña
+                  </button>
+                )}
+                {campaign.status === 'paused' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={busy}
+                    onClick={() => void handleStatusChange('active')}
+                  >
+                    Reanudar campaña
+                  </button>
+                )}
+                {campaign.status !== 'archived' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={busy}
+                    onClick={() => void handleStatusChange('archived')}
+                  >
+                    Finalizar campaña
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={busy}
+                  onClick={() => void handleDeleteCampaign()}
+                >
+                  Eliminar campaña
+                </button>
+              </div>
+            </section>
+          )}
+        </aside>
+
+        {/* CENTER: Dominant Narrative Chat */}
+        <section className={`room-center ${mobilePane !== 'chat' ? 'hide-mobile' : ''}`}>
+          <div className="card chat-card">
+            <header className="chat-card-header">
+              <div className="room-location-title">
+                <IconCompass size={18} />
+                <span>{state?.current_location ?? 'Taberna "El Último Hogar"'}</span>
+              </div>
+              <span className="pill">
+                <IconD20 size={13} /> D&amp;D 5e
+              </span>
+            </header>
+
             <div className="chat-log" aria-live="polite">
               {messages.length === 0 ? (
-                <p className="muted-text">
-                  La taberna está en silencio. Escribe tu primera acción para que el Dungeon Master
-                  comience la historia.
+                <p className="narration-text muted-text">
+                  El fuego crepita en la chimenea de roble oscuro. Escribe tu primera acción para que
+                  el Dungeon Master abra el telón de la aventura.
                 </p>
               ) : (
                 messages.map((msg) => {
@@ -377,8 +520,9 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                         : msg.role === 'system'
                           ? 'Sistema'
                           : char
-                            ? `${char.name} (${char.class_name})`
-                            : 'Jugador';
+                            ? `${char.name} · ${char.class_name}`
+                            : 'Aventurero';
+
                   return (
                     <article key={msg.id} className={`chat-msg role-${msg.role}`}>
                       <header className="chat-msg-meta">
@@ -392,11 +536,15 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
               )}
             </div>
 
-            <form className="form-stack" onSubmit={handleSendAction}>
+            <form className="chat-composer" onSubmit={handleSendAction}>
               {characters.length > 0 && (
-                <label className="field">
-                  <span>Actuar como</span>
-                  <select value={selectedCharId} onChange={(e) => setSelectedCharId(e.target.value)}>
+                <label className="field" style={{ gap: '0.2rem' }}>
+                  <span style={{ fontSize: '0.78rem' }}>Actuar como</span>
+                  <select
+                    value={selectedCharId}
+                    onChange={(e) => setSelectedCharId(e.target.value)}
+                    style={{ minHeight: 36, padding: '0.35rem 0.65rem', fontSize: '0.86rem' }}
+                  >
                     <option value="">(Sin personaje asignado)</option>
                     {characters.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -406,301 +554,206 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                   </select>
                 </label>
               )}
-              <label className="field">
-                <span>Tu acción</span>
+
+              <div className="chat-composer-row">
                 <textarea
                   rows={2}
                   value={actionText}
                   onChange={(e) => setActionText(e.target.value)}
                   placeholder={
                     isArchived
-                      ? 'Esta campaña ya fue finalizada.'
-                      : 'Ej. Me acerco a la barra y pregunto por los rumores de la cripta...'
+                      ? 'Esta campaña ha finalizado.'
+                      : 'Describe qué hace tu personaje...'
                   }
                   maxLength={1500}
                   disabled={isArchived}
                   required
                 />
-              </label>
-              <button type="submit" className="btn btn-primary" disabled={busy || isArchived}>
-                {isArchived
-                  ? 'Campaña finalizada'
-                  : busy
-                    ? 'El DM está narrando...'
-                    : 'Enviar acción'}
-              </button>
-            </form>
-          </section>
-        </>
-      )}
-
-      {tab === 'characters' && (
-        <div className="grid-2" style={{ alignItems: 'start' }}>
-          <section className="card form-stack">
-            <h3>Personajes D&amp;D 5e</h3>
-            {characters.length === 0 ? (
-              <p className="muted-text">Aún no hay personajes creados en esta campaña.</p>
-            ) : (
-              characters.map((c) => (
-                <article
-                  key={c.id}
-                  className="status-item"
-                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.6rem' }}
-                >
-                  <CharacterAvatar
-                    character={c}
-                    isOnline={onlineUserIds.has(c.owner_id)}
-                    absenceBehavior={memberByUserId.get(c.owner_id)?.absence_behavior}
-                  />
-                  <div className="muted-text" style={{ fontSize: '0.82rem' }}>
-                    {c.race} · Comp. +{c.proficiency_bonus} · Vel. {c.speed} pies
-                  </div>
-                  <div className="stats-grid">
-                    <span>STR {c.stats.str} ({modLabel(c.stats.str)})</span>
-                    <span>DEX {c.stats.dex} ({modLabel(c.stats.dex)})</span>
-                    <span>CON {c.stats.con} ({modLabel(c.stats.con)})</span>
-                    <span>INT {c.stats.int} ({modLabel(c.stats.int)})</span>
-                    <span>WIS {c.stats.wis} ({modLabel(c.stats.wis)})</span>
-                    <span>CHA {c.stats.cha} ({modLabel(c.stats.cha)})</span>
-                  </div>
-                </article>
-              ))
-            )}
-          </section>
-
-          <div className="form-stack">
-            <section className="card">
-              <h3 style={{ marginBottom: '0.75rem' }}>Crear personaje</h3>
-              <form className="form-stack" onSubmit={handleCreateChar}>
-                <label className="field">
-                  <span>Nombre</span>
-                  <input value={charName} onChange={(e) => setCharName(e.target.value)} required />
-                </label>
-                <label className="field">
-                  <span>Raza</span>
-                  <input value={charRace} onChange={(e) => setCharRace(e.target.value)} required />
-                </label>
-                <label className="field">
-                  <span>Clase</span>
-                  <input value={charClass} onChange={(e) => setCharClass(e.target.value)} required />
-                </label>
-                <label className="field">
-                  <span>Nivel</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={charLevel}
-                    onChange={(e) => setCharLevel(Number(e.target.value))}
-                    required
-                  />
-                </label>
                 <button type="submit" className="btn btn-primary" disabled={busy || isArchived}>
-                  Guardar personaje
+                  <IconSend size={16} />
+                  {busy ? 'Narrando...' : 'Enviar'}
                 </button>
-              </form>
-            </section>
-
-            {userId && (
-              <section className="card">
-                <h3 style={{ marginBottom: '0.5rem' }}>Comportamiento si estoy ausente</h3>
-                <div className="actions-row" style={{ justifyContent: 'flex-start' }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={async () => {
-                      await updateAbsenceBehavior(campaignId, userId, 'defensive');
-                      setNotice('Modo ausencia actualizado: Defensivo.');
-                      await refreshAll();
-                    }}
-                  >
-                    Defensivo
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={async () => {
-                      await updateAbsenceBehavior(campaignId, userId, 'skip');
-                      setNotice('Modo ausencia actualizado: Omitir turno.');
-                      await refreshAll();
-                    }}
-                  >
-                    Omitir turno
-                  </button>
-                </div>
-              </section>
-            )}
+              </div>
+            </form>
           </div>
-        </div>
-      )}
-
-      {tab === 'history' && (
-        <section className="card form-stack">
-          <div className="section-header" style={{ marginBottom: 0 }}>
-            <h3>Historial y resumen de campaña</h3>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={busy}
-              onClick={() => void handleGenerateSummary()}
-            >
-              Generar resumen
-            </button>
-          </div>
-          {summaryText && (
-            <div className="chat-msg role-dm">
-              <p>{summaryText}</p>
-            </div>
-          )}
-          <ul className="status-list">
-            {events.length === 0 ? (
-              <li className="muted-text">Aún no hay eventos registrados.</li>
-            ) : (
-              events.map((evt) => (
-                <li key={evt.id} className="status-item">
-                  <span>
-                    <code>#{evt.sequence_number}</code> {evt.summary || evt.event_type}
-                  </span>
-                  <span className="pill">{evt.event_type}</span>
-                </li>
-              ))
-            )}
-          </ul>
         </section>
-      )}
 
-      {tab === 'room' && (
-        <div className="grid-2" style={{ alignItems: 'start' }}>
+        {/* RIGHT PANEL: Party Avatars, Character Sheet & History */}
+        <aside className={`room-sidepanel ${mobilePane !== 'party' ? 'hide-mobile' : ''}`}>
           <section className="card form-stack">
-            <h3>Información de la sala</h3>
-            <ul className="status-list">
-              <li className="status-item">
-                <span>Título</span>
-                <strong>{campaign?.title ?? '—'}</strong>
-              </li>
-              <li className="status-item">
-                <span>Estado</span>
-                <span className="pill">{campaign ? STATUS_LABELS[campaign.status] : '—'}</span>
-              </li>
-              <li className="status-item">
-                <span>Ubicación actual</span>
-                <span>{state?.current_location ?? '—'}</span>
-              </li>
-              <li className="status-item">
-                <span>Miembros / Capacidad</span>
-                <span>
-                  {members.length} / {campaign?.max_players ?? 6}
-                </span>
-              </li>
-              <li className="status-item">
-                <span>En línea ahora</span>
-                <span>{onlineUserIds.size}</span>
-              </li>
-              <li className="status-item">
-                <span>Versión de estado</span>
-                <code>v{state?.version ?? 0}</code>
-              </li>
-              <li className="status-item">
-                <span>Último evento</span>
-                <code>#{state?.last_event_sequence ?? 0}</code>
-              </li>
-            </ul>
-            {campaign?.description && (
-              <p className="muted-text" style={{ fontSize: '0.9rem' }}>
-                {campaign.description}
-              </p>
+            <div className="tab-group" role="tablist" style={{ width: '100%' }}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sideTab === 'characters'}
+                className={`tab-btn ${sideTab === 'characters' ? 'active' : ''}`}
+                style={{ flex: 1 }}
+                onClick={() => setSideTab('characters')}
+              >
+                Grupo
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sideTab === 'history'}
+                className={`tab-btn ${sideTab === 'history' ? 'active' : ''}`}
+                style={{ flex: 1 }}
+                onClick={() => setSideTab('history')}
+              >
+                Historial
+              </button>
+            </div>
+
+            {sideTab === 'characters' && (
+              <div className="form-stack">
+                {characters.length === 0 ? (
+                  <p className="muted-text" style={{ fontSize: '0.84rem' }}>
+                    Aún no hay personajes en la mesa.
+                  </p>
+                ) : (
+                  <div className="party-stack">
+                    {characters.map((c) => (
+                      <div key={c.id} className="form-stack" style={{ gap: '0.5rem' }}>
+                        <CharacterAvatar
+                          character={c}
+                          isOnline={onlineUserIds.has(c.owner_id)}
+                          absenceBehavior={memberByUserId.get(c.owner_id)?.absence_behavior}
+                          compact
+                        />
+                        <div className="stats-grid" aria-label={`Atributos de ${c.name}`}>
+                          {(
+                            [
+                              ['STR', c.stats.str],
+                              ['DEX', c.stats.dex],
+                              ['CON', c.stats.con],
+                              ['INT', c.stats.int],
+                              ['WIS', c.stats.wis],
+                              ['CHA', c.stats.cha],
+                            ] as const
+                          ).map(([label, val]) => (
+                            <div key={label} className="stat-box">
+                              <span className="stat-box-label">{label}</span>
+                              <span className="stat-box-val">{val}</span>
+                              <span className="stat-box-mod">{modLabel(val)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={isArchived}
+                  onClick={() => setShowCreateChar((v) => !v)}
+                >
+                  {showCreateChar ? 'Cerrar formulario' : 'Crear personaje'}
+                </button>
+
+                {showCreateChar && (
+                  <form className="card-elevated form-stack" onSubmit={handleCreateChar}>
+                    <label className="field">
+                      <span>Nombre</span>
+                      <input value={charName} onChange={(e) => setCharName(e.target.value)} required />
+                    </label>
+                    <label className="field">
+                      <span>Raza</span>
+                      <input value={charRace} onChange={(e) => setCharRace(e.target.value)} required />
+                    </label>
+                    <label className="field">
+                      <span>Clase</span>
+                      <input value={charClass} onChange={(e) => setCharClass(e.target.value)} required />
+                    </label>
+                    <label className="field">
+                      <span>Nivel</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={charLevel}
+                        onChange={(e) => setCharLevel(Number(e.target.value))}
+                        required
+                      />
+                    </label>
+                    <button type="submit" className="btn btn-primary" disabled={busy || isArchived}>
+                      Guardar personaje
+                    </button>
+                  </form>
+                )}
+
+                {userId && (
+                  <div className="card-elevated form-stack" style={{ gap: '0.5rem' }}>
+                    <span className="muted-text" style={{ fontSize: '0.78rem' }}>
+                      Modo si estoy ausente
+                    </span>
+                    <div className="actions-row" style={{ gap: '0.45rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        style={{ flex: 1, minHeight: 36, fontSize: '0.8rem' }}
+                        onClick={async () => {
+                          await updateAbsenceBehavior(campaignId, userId, 'defensive');
+                          setNotice('Modo ausencia: Defensivo.');
+                          await refreshAll();
+                        }}
+                      >
+                        Defensivo
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        style={{ flex: 1, minHeight: 36, fontSize: '0.8rem' }}
+                        onClick={async () => {
+                          await updateAbsenceBehavior(campaignId, userId, 'skip');
+                          setNotice('Modo ausencia: Omitir.');
+                          await refreshAll();
+                        }}
+                      >
+                        Omitir
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {sideTab === 'history' && (
+              <div className="form-stack">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy}
+                  onClick={() => void handleGenerateSummary()}
+                >
+                  <IconScroll size={15} /> Generar resumen
+                </button>
+                {summaryText && (
+                  <div className="chat-msg role-dm" style={{ padding: '0.8rem 0.95rem' }}>
+                    <p style={{ fontSize: '0.88rem' }}>{summaryText}</p>
+                  </div>
+                )}
+                <ul className="status-list">
+                  {events.length === 0 ? (
+                    <li className="muted-text" style={{ fontSize: '0.84rem' }}>
+                      Sin eventos registrados todavía.
+                    </li>
+                  ) : (
+                    events.slice(0, 15).map((evt) => (
+                      <li key={evt.id} className="status-item" style={{ fontSize: '0.8rem' }}>
+                        <span>
+                          <code>#{evt.sequence_number}</code> {evt.summary || evt.event_type}
+                        </span>
+                      </li>
+                    ))
+                  )}
+                </ul>
+              </div>
             )}
           </section>
-
-          <div className="form-stack">
-            <section className="card form-stack">
-              <h3>Invitar jugadores</h3>
-              {invitations.length === 0 ? (
-                <p className="muted-text">
-                  {isOwner
-                    ? 'No hay códigos activos para esta campaña.'
-                    : 'Solo el creador de la campaña puede ver el código de invitación.'}
-                </p>
-              ) : (
-                invitations.map((inv) => (
-                  <div key={inv.id} className="invite-code-box">
-                    <div>
-                      <code>{inv.code}</code>
-                      <div className="muted-text" style={{ fontSize: '0.78rem' }}>
-                        Usos: {inv.uses_count}
-                        {inv.max_uses ? ` / ${inv.max_uses}` : ''}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => void handleCopyInvite(inv.code)}
-                    >
-                      {copiedCode === inv.code ? 'Copiado' : 'Copiar'}
-                    </button>
-                  </div>
-                ))
-              )}
-            </section>
-
-            {isOwner && campaign && (
-              <section className="card form-stack">
-                <h3>Administrar campaña</h3>
-                <div className="actions-row" style={{ justifyContent: 'flex-start', marginTop: 0 }}>
-                  {campaign.status === 'lobby' && (
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={busy}
-                      onClick={() => void handleStatusChange('active')}
-                    >
-                      Iniciar campaña
-                    </button>
-                  )}
-                  {campaign.status === 'active' && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={busy}
-                      onClick={() => void handleStatusChange('paused')}
-                    >
-                      Pausar
-                    </button>
-                  )}
-                  {campaign.status === 'paused' && (
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={busy}
-                      onClick={() => void handleStatusChange('active')}
-                    >
-                      Reanudar
-                    </button>
-                  )}
-                  {campaign.status !== 'archived' && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={busy}
-                      onClick={() => void handleStatusChange('archived')}
-                    >
-                      Finalizar campaña
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-danger"
-                    disabled={busy}
-                    onClick={() => void handleDeleteCampaign()}
-                  >
-                    Eliminar campaña
-                  </button>
-                </div>
-              </section>
-            )}
-          </div>
-        </div>
-      )}
+        </aside>
+      </div>
     </div>
   );
 }

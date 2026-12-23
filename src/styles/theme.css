@@ -1,40 +1,52 @@
 :root {
-  /* Dark fantasy tavern palette */
-  --bg-obsidian: #0b0907;
-  --bg-tavern: #120e0b;
-  --bg-surface: #1a1410;
-  --bg-surface-elevated: #231b15;
-  --bg-input: #100c09;
+  /* The Golden Tavern — Core Palette */
+  --tavern-bg: #17120f;
+  --deep-wood: #211813;
+  --dark-oak: #302219;
+  --leather-brown: #493324;
+  --antique-gold: #c49a50;
+  --candlelight: #e8c982;
+  --parchment: #e5d5b5;
+  --muted-parchment: #a99a80;
+  --aged-bronze: #80613a;
 
-  /* Borders & dividers */
-  --border-subtle: rgba(212, 168, 92, 0.14);
-  --border-strong: rgba(212, 168, 92, 0.32);
+  /* Functional Palette */
+  --success: #7e9b68;
+  --warning: #d6a04f;
+  --danger: #b85d52;
+  --info: #7797a5;
+  --magical: #8d79b5;
 
-  /* Text */
-  --text-parchment: #f0e6d2;
-  --text-muted: #a89882;
-  --text-dim: #736552;
+  /* Semantic Aliases */
+  --bg-obsidian: var(--tavern-bg);
+  --bg-tavern: var(--deep-wood);
+  --bg-surface: var(--deep-wood);
+  --bg-surface-elevated: var(--dark-oak);
+  --bg-input: var(--tavern-bg);
 
-  /* Accents */
-  --accent-gold: #d4a85c;
-  --accent-gold-hover: #e4bd73;
-  --accent-copper: #b86a3a;
-  --accent-crimson: #9e3a32;
-  --accent-emerald: #4d8a64;
+  --border-subtle: rgba(128, 97, 58, 0.32);
+  --border-strong: rgba(128, 97, 58, 0.65);
 
-  /* Message roles */
-  --role-dm-bg: rgba(212, 168, 92, 0.08);
-  --role-dm-border: rgba(212, 168, 92, 0.38);
-  --role-system-bg: rgba(168, 152, 130, 0.07);
-  --role-dice-bg: rgba(184, 106, 58, 0.12);
+  --text-parchment: var(--parchment);
+  --text-muted: var(--muted-parchment);
+  --text-dim: #8a7c66;
+
+  --accent-gold: var(--antique-gold);
+  --accent-gold-hover: var(--candlelight);
 
   /* Typography */
   --font-display: 'Cinzel', Georgia, serif;
   --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-narration: 'Lora', Georgia, 'Times New Roman', serif;
 
-  /* Spacing & radius */
-  --radius-sm: 6px;
+  /* Spacing, Radii & Shadows */
+  --radius-sm: 8px;
   --radius-md: 10px;
-  --radius-lg: 14px;
-  --shadow-tavern: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --radius-lg: 12px;
+  --shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.38);
+  --shadow-deep: 0 16px 40px rgba(0, 0, 0, 0.52);
+
+  /* Motion */
+  --transition-fast: 160ms ease;
+  --transition-med: 240ms ease;
 }
