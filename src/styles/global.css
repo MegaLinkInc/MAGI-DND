@@ -1156,6 +1156,137 @@ code {
   max-height: 220px;
 }
 
+.doll-section {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.paper-doll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 86px minmax(0, 1fr);
+  gap: 0.4rem;
+  align-items: center;
+  padding: 0.6rem 0.45rem;
+  border-radius: var(--radius-md);
+  background: radial-gradient(circle at center, rgba(196, 154, 80, 0.08), var(--tavern-bg) 72%);
+  border: 1px solid var(--border-subtle);
+}
+
+.doll-col {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.doll-slot {
+  display: grid;
+  gap: 0.08rem;
+  text-align: left;
+  padding: 0.32rem 0.42rem;
+  border-radius: 6px;
+  border: 1px solid rgba(128, 97, 58, 0.28);
+  background: rgba(33, 24, 19, 0.85);
+  color: var(--muted-parchment);
+  cursor: pointer;
+  min-height: 40px;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.doll-slot:hover {
+  border-color: var(--aged-bronze);
+  background: var(--dark-oak);
+}
+
+.doll-slot.occupied {
+  border-color: rgba(126, 155, 104, 0.55);
+  background: rgba(126, 155, 104, 0.1);
+  color: var(--parchment);
+}
+
+.doll-slot.active {
+  border-color: var(--antique-gold);
+  box-shadow: 0 0 0 1px rgba(196, 154, 80, 0.45);
+}
+
+.doll-slot-label {
+  font-size: 0.62rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-parchment);
+}
+
+.doll-slot.occupied .doll-slot-label {
+  color: var(--candlelight);
+}
+
+.doll-slot-value {
+  font-size: 0.7rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.doll-figure {
+  display: grid;
+  place-items: center;
+}
+
+.doll-svg {
+  width: 100%;
+  max-width: 82px;
+  height: auto;
+}
+
+.doll-part {
+  fill: #2a1e16;
+  stroke: #80613a;
+  stroke-width: 1.8;
+  transition: fill var(--transition-fast), stroke var(--transition-fast);
+}
+
+.doll-part.equipped {
+  fill: rgba(196, 154, 80, 0.3);
+  stroke: #e8c982;
+}
+
+.doll-cloak {
+  fill: rgba(48, 34, 25, 0.35);
+  stroke: rgba(128, 97, 58, 0.25);
+  stroke-width: 1.2;
+}
+
+.doll-cloak.equipped {
+  fill: rgba(141, 121, 181, 0.22);
+  stroke: #8d79b5;
+}
+
+.doll-inspector {
+  padding: 0.6rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background: var(--tavern-bg);
+  border: 1px solid rgba(128, 97, 58, 0.3);
+  display: grid;
+  gap: 0.3rem;
+}
+
+.doll-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--candlelight);
+}
+
+.encumbrance-box {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background: var(--tavern-bg);
+  border: 1px solid rgba(128, 97, 58, 0.22);
+}
+
 .avatar-card {
   display: flex;
   align-items: center;
