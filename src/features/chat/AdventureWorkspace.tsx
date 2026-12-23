@@ -10,6 +10,7 @@ import {
   IconShield,
   IconUsers,
 } from '@/components/Icons';
+import { FormattedMessage } from '@/components/FormattedMessage';
 import { CharacterAvatar } from '@/features/characters/CharacterAvatar';
 import { getCurrentSession } from '@/services/auth';
 import { formatError } from '@/services/errors';
@@ -598,7 +599,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                         <strong>{authorLabel}</strong>
                         <span>{new Date(msg.created_at).toLocaleTimeString()}</span>
                       </header>
-                      <p>{msg.content}</p>
+                      <FormattedMessage content={msg.content} />
                     </article>
                   );
                 })
@@ -806,7 +807,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                 </button>
                 {summaryText && (
                   <div className="chat-msg role-dm" style={{ padding: '0.8rem 0.95rem' }}>
-                    <p style={{ fontSize: '0.88rem' }}>{summaryText}</p>
+                    <FormattedMessage content={summaryText} />
                   </div>
                 )}
                 <ul className="status-list">

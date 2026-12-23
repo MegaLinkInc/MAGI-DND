@@ -77,7 +77,7 @@ export class GeminiProvider implements AIProvider {
         if (!text) {
           throw new Error('Gemini returned an empty response.');
         }
-        return text.trim();
+        return jsonMode ? text.trim() : text.replace(/\\n/g, '\n').trim();
       }
 
       const errorText = await response.text();

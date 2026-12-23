@@ -712,6 +712,29 @@ code {
   padding: 1.05rem 1.25rem;
 }
 
+.chat-msg-body {
+  margin-top: 0.4rem;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.chat-msg-body p {
+  margin: 0;
+}
+
+.chat-msg-body strong {
+  font-weight: 700;
+  color: var(--parchment);
+}
+
+.chat-msg.role-dm .chat-msg-body strong {
+  color: var(--candlelight);
+}
+
+.chat-msg.role-dm .chat-msg-body em {
+  color: var(--muted-parchment);
+}
+
 .chat-msg.role-dm .chat-msg-meta strong {
   font-family: var(--font-display);
   color: var(--candlelight);
