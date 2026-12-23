@@ -46,31 +46,48 @@ export class GeminiProvider implements AIProvider {
   private async generate(prompt: string, jsonMode = false): Promise<string> {
     const endpoint =
       `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
-
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: jsonMode ? 0.2 : 0.75,
-          maxOutputTokens: jsonMode ? 1024 : 1500,
-          ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
-        },
-      }),
+    const body = JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: jsonMode ? 0.2 : 0.75,
+        maxOutputTokens: jsonMode ? 1024 : 1500,
+        ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
+      },
     });
 
-    if (!response.ok) {
+    const retryable = new Set([429, 500, 502, 503, 504]);
+    const backoffs = [0, 700, 1500];
+    let lastError = 'Gemini API error';
+
+    for (let attempt = 0; attempt < backoffs.length; attempt++) {
+      const waitMs = backoffs[attempt] ?? 0;
+      if (waitMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+      }
+
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+
+      if (response.ok) {
+        const data = (await response.json()) as GeminiResponse;
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) {
+          throw new Error('Gemini returned an empty response.');
+        }
+        return text.trim();
+      }
+
       const errorText = await response.text();
-      throw new Error(`Gemini API error (${response.status}): ${errorText.slice(0, 240)}`);
+      lastError = `Gemini API error (${response.status}): ${errorText.slice(0, 240)}`;
+      if (!retryable.has(response.status)) {
+        break;
+      }
     }
 
-    const data = (await response.json()) as GeminiResponse;
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) {
-      throw new Error('Gemini returned an empty response.');
-    }
-    return text.trim();
+    throw new Error(lastError);
   }
 
   async interpretAction(input: {
