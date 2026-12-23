@@ -65,6 +65,31 @@ export async function signUpWithEmail({
   };
 }
 
+export async function sendPasswordResetEmail(email: string): Promise<void> {
+  const client = requireSupabaseClient();
+  const redirectTo =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${import.meta.env.BASE_URL ?? '/'}#/auth`
+      : undefined;
+
+  const { error } = await client.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo,
+  });
+  if (error) {
+    throw error;
+  }
+}
+
+export async function updatePassword(newPassword: string): Promise<void> {
+  const client = requireSupabaseClient();
+  const { error } = await client.auth.updateUser({
+    password: newPassword,
+  });
+  if (error) {
+    throw error;
+  }
+}
+
 export async function signOut(): Promise<void> {
   const client = getSupabaseClient();
   if (!client) {
@@ -76,13 +101,15 @@ export async function signOut(): Promise<void> {
   }
 }
 
-export function onAuthStateChange(callback: (session: Session | null) => void): () => void {
+export function onAuthStateChange(
+  callback: (session: Session | null, event: string) => void,
+): () => void {
   const client = getSupabaseClient();
   if (!client) {
     return () => {};
   }
-  const { data } = client.auth.onAuthStateChange((_event, session) => {
-    callback(session);
+  const { data } = client.auth.onAuthStateChange((event, session) => {
+    callback(session, event);
   });
   return () => data.subscription.unsubscribe();
 }

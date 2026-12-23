@@ -3,20 +3,28 @@ import type { Session } from '@supabase/supabase-js';
 import {
   getCurrentSession,
   onAuthStateChange,
+  sendPasswordResetEmail,
   signInWithEmail,
   signOut,
   signUpWithEmail,
+  updatePassword,
 } from '@/services/auth';
 import { getPublicAppConfig } from '@/services/env';
+import { formatError } from '@/services/errors';
 
-type AuthMode = 'login' | 'register';
+type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
+
+function hasRecoveryHash(): boolean {
+  return typeof window !== 'undefined' && window.location.hash.includes('type=recovery');
+}
 
 export function AuthPanel() {
   const config = getPublicAppConfig();
-  const [mode, setMode] = useState<AuthMode>('login');
+  const [mode, setMode] = useState<AuthMode>(() => (hasRecoveryHash() ? 'reset' : 'login'));
   const [session, setSession] = useState<Session | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [loading, setLoading] = useState(config.isSupabaseConfigured);
   const [submitting, setSubmitting] = useState(false);
@@ -37,7 +45,7 @@ export function AuthPanel() {
       })
       .catch((err: unknown) => {
         if (mounted) {
-          setError(err instanceof Error ? err.message : 'No se pudo comprobar la sesión.');
+          setError(formatError(err, 'No se pudo comprobar la sesión.'));
         }
       })
       .finally(() => {
@@ -46,8 +54,13 @@ export function AuthPanel() {
         }
       });
 
-    const unsubscribe = onAuthStateChange((nextSession) => {
+    const unsubscribe = onAuthStateChange((nextSession, event) => {
       setSession(nextSession);
+      if (event === 'PASSWORD_RECOVERY') {
+        setMode('reset');
+        setError(null);
+        setNotice('Ingresa tu nueva contraseña para completar la recuperación.');
+      }
     });
 
     return () => {
@@ -81,6 +94,92 @@ export function AuthPanel() {
     );
   }
 
+  const switchMode = (nextMode: AuthMode) => {
+    setMode(nextMode);
+    setError(null);
+    setNotice(null);
+  };
+
+  if (mode === 'reset') {
+    const handleResetSubmit = async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (password !== confirmPassword) {
+        setError('Las contraseñas no coinciden.');
+        return;
+      }
+      setSubmitting(true);
+      setError(null);
+      setNotice(null);
+      try {
+        await updatePassword(password);
+        setPassword('');
+        setConfirmPassword('');
+        setNotice('Contraseña actualizada correctamente.');
+        setMode('login');
+      } catch (err: unknown) {
+        setError(formatError(err, 'No se pudo actualizar la contraseña.'));
+      } finally {
+        setSubmitting(false);
+      }
+    };
+
+    return (
+      <section className="card auth-card">
+        <div className="section-header">
+          <h2>Nueva contraseña</h2>
+        </div>
+        <form className="form-stack" onSubmit={handleResetSubmit}>
+          <label className="field">
+            <span>Nueva contraseña</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Mínimo 6 caracteres"
+              autoComplete="new-password"
+              minLength={6}
+              required
+            />
+          </label>
+          <label className="field">
+            <span>Confirmar nueva contraseña</span>
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Repite la contraseña"
+              autoComplete="new-password"
+              minLength={6}
+              required
+            />
+          </label>
+
+          {error && (
+            <p className="feedback error" role="alert">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p className="feedback ok" role="status">
+              {notice}
+            </p>
+          )}
+
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? 'Guardando...' : 'Guardar nueva contraseña'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => switchMode('login')}
+          >
+            Cancelar
+          </button>
+        </form>
+      </section>
+    );
+  }
+
   if (session) {
     return (
       <section className="card">
@@ -88,6 +187,11 @@ export function AuthPanel() {
           <h2>Sesión activa</h2>
           <span className="pill ok">Autenticado</span>
         </div>
+        {notice && (
+          <p className="feedback ok" role="status" style={{ marginBottom: '1rem' }}>
+            {notice}
+          </p>
+        )}
         <ul className="status-list" style={{ marginBottom: '1rem' }}>
           <li className="status-item">
             <span>Correo</span>
@@ -98,24 +202,34 @@ export function AuthPanel() {
             <code>{session.user.id}</code>
           </li>
         </ul>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          disabled={submitting}
-          onClick={async () => {
-            setSubmitting(true);
-            setError(null);
-            try {
-              await signOut();
-            } catch (err: unknown) {
-              setError(err instanceof Error ? err.message : 'No se pudo cerrar sesión.');
-            } finally {
-              setSubmitting(false);
-            }
-          }}
-        >
-          Cerrar sesión
-        </button>
+        <div className="actions-row" style={{ justifyContent: 'flex-start', marginTop: 0 }}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={submitting}
+            onClick={() => switchMode('reset')}
+          >
+            Cambiar contraseña
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={submitting}
+            onClick={async () => {
+              setSubmitting(true);
+              setError(null);
+              try {
+                await signOut();
+              } catch (err: unknown) {
+                setError(formatError(err, 'No se pudo cerrar sesión.'));
+              } finally {
+                setSubmitting(false);
+              }
+            }}
+          >
+            Cerrar sesión
+          </button>
+        </div>
       </section>
     );
   }
@@ -129,14 +243,19 @@ export function AuthPanel() {
     try {
       if (mode === 'login') {
         await signInWithEmail(email, password);
-      } else {
+      } else if (mode === 'register') {
         const result = await signUpWithEmail({ email, password, displayName });
         if (!result.session) {
           setNotice('Cuenta creada. Revisa tu correo para confirmar la dirección antes de entrar.');
         }
+      } else if (mode === 'forgot') {
+        await sendPasswordResetEmail(email);
+        setNotice(
+          'Si el correo existe, te enviamos un enlace para restablecer tu contraseña. Revisa también spam.',
+        );
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error de autenticación.');
+      setError(formatError(err, 'Error de autenticación.'));
     } finally {
       setSubmitting(false);
     }
@@ -145,18 +264,20 @@ export function AuthPanel() {
   return (
     <section className="card auth-card">
       <div className="section-header">
-        <h2>{mode === 'login' ? 'Entrar a la taberna' : 'Crear cuenta'}</h2>
+        <h2>
+          {mode === 'login'
+            ? 'Entrar a la taberna'
+            : mode === 'register'
+              ? 'Crear cuenta'
+              : 'Recuperar contraseña'}
+        </h2>
         <div className="tab-group" role="tablist" aria-label="Modo de acceso">
           <button
             type="button"
             role="tab"
-            aria-selected={mode === 'login'}
-            className={`tab-btn ${mode === 'login' ? 'active' : ''}`}
-            onClick={() => {
-              setMode('login');
-              setError(null);
-              setNotice(null);
-            }}
+            aria-selected={mode === 'login' || mode === 'forgot'}
+            className={`tab-btn ${mode === 'login' || mode === 'forgot' ? 'active' : ''}`}
+            onClick={() => switchMode('login')}
           >
             Iniciar sesión
           </button>
@@ -165,11 +286,7 @@ export function AuthPanel() {
             role="tab"
             aria-selected={mode === 'register'}
             className={`tab-btn ${mode === 'register' ? 'active' : ''}`}
-            onClick={() => {
-              setMode('register');
-              setError(null);
-              setNotice(null);
-            }}
+            onClick={() => switchMode('register')}
           >
             Registrarse
           </button>
@@ -204,18 +321,20 @@ export function AuthPanel() {
           />
         </label>
 
-        <label className="field">
-          <span>Contraseña</span>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Mínimo 6 caracteres"
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            minLength={6}
-            required
-          />
-        </label>
+        {mode !== 'forgot' && (
+          <label className="field">
+            <span>Contraseña</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Mínimo 6 caracteres"
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              minLength={6}
+              required
+            />
+          </label>
+        )}
 
         {error && (
           <p className="feedback error" role="alert">
@@ -233,8 +352,30 @@ export function AuthPanel() {
             ? 'Procesando...'
             : mode === 'login'
               ? 'Iniciar sesión'
-              : 'Crear cuenta'}
+              : mode === 'register'
+                ? 'Crear cuenta'
+                : 'Enviar enlace de recuperación'}
         </button>
+
+        {mode === 'login' && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => switchMode('forgot')}
+          >
+            ¿Olvidaste tu contraseña?
+          </button>
+        )}
+
+        {mode === 'forgot' && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => switchMode('login')}
+          >
+            Volver a iniciar sesión
+          </button>
+        )}
       </form>
     </section>
   );
