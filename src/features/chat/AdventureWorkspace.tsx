@@ -328,16 +328,17 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
           idempotencyKey: crypto.randomUUID(),
         });
       } else {
-        await sendGroupMessage({
+        const sent = await sendGroupMessage({
           campaignId,
           senderId: userId,
           characterId: selectedCharId || null,
           content: parsed.content,
           idempotencyKey: crypto.randomUUID(),
         });
+        setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
       }
       setActionText('');
-      await syncMessagesAndState();
+      void syncMessagesAndState();
     } catch (err: unknown) {
       setError(
         formatError(
@@ -754,6 +755,11 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
             </div>
 
             <form className="chat-composer" onSubmit={handleSendAction}>
+              {error && (
+                <p className="feedback error" role="alert" style={{ padding: '0.45rem 0.65rem', fontSize: '0.82rem' }}>
+                  {error}
+                </p>
+              )}
               <div className="composer-actor-row">
                 {characters.length > 0 && (
                   <>
