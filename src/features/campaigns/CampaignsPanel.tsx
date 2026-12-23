@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { getCampaignRouteHash, getRouteHash, navigateToCampaign } from '@/app/router';
 import { IconCompass, IconFlame, IconKey, IconScroll, IconUsers } from '@/components/Icons';
+import { CharacterAvatar } from '@/features/characters/CharacterAvatar';
 import { getCurrentSession } from '@/services/auth';
 import { getPublicAppConfig } from '@/services/env';
 import { formatError } from '@/services/errors';
@@ -9,7 +10,15 @@ import {
   joinCampaignByCode,
   listMyCampaigns,
 } from '@/services/repositories/campaigns';
-import type { Campaign, CampaignStatus } from '@/types/database';
+import {
+  createTavernHero,
+  getHeroLockStatus,
+  getMyProfile,
+  listMyCharacters,
+  setActiveCharacter,
+  travelCharacterToCampaign,
+} from '@/services/repositories/heroes';
+import type { Campaign, CampaignStatus, Character } from '@/types/database';
 
 const STATUS_META: Record<CampaignStatus, { label: string; tone: string }> = {
   lobby: { label: 'En espera', tone: 'info' },
@@ -20,7 +29,10 @@ const STATUS_META: Record<CampaignStatus, { label: string; tone: string }> = {
 
 export function CampaignsPanel() {
   const config = getPublicAppConfig();
+  const [userId, setUserId] = useState<string | null>(null);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [myChars, setMyChars] = useState<Character[]>([]);
+  const [activeCharId, setActiveCharId] = useState<string | null>(null);
   const [loading, setLoading] = useState(config.isSupabaseConfigured);
   const [authenticated, setAuthenticated] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +41,9 @@ export function CampaignsPanel() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [inviteCode, setInviteCode] = useState('');
+  const [heroName, setHeroName] = useState('');
+  const [heroRace, setHeroRace] = useState('Humano');
+  const [heroClass, setHeroClass] = useState('Guerrero');
   const [submitting, setSubmitting] = useState(false);
 
   const loadCampaigns = useCallback(async () => {
@@ -38,12 +53,27 @@ export function CampaignsPanel() {
       const session = await getCurrentSession();
       if (!session) {
         setAuthenticated(false);
+        setUserId(null);
         setCampaigns([]);
+        setMyChars([]);
         return;
       }
       setAuthenticated(true);
-      const data = await listMyCampaigns();
+      setUserId(session.user.id);
+
+      const [data, profile, chars] = await Promise.all([
+        listMyCampaigns(),
+        getMyProfile(session.user.id),
+        listMyCharacters(session.user.id),
+      ]);
       setCampaigns(data);
+      setMyChars(chars);
+
+      const linked =
+        profile?.active_character_id && chars.some((c) => c.id === profile.active_character_id)
+          ? profile.active_character_id
+          : chars[0]?.id ?? null;
+      setActiveCharId(linked);
     } catch (err: unknown) {
       setError(formatError(err, 'No se pudieron cargar las campañas.'));
     } finally {
@@ -56,6 +86,16 @@ export function CampaignsPanel() {
       void loadCampaigns();
     }
   }, [config.isSupabaseConfigured, loadCampaigns]);
+
+  const activeHero = useMemo(
+    () => myChars.find((c) => c.id === activeCharId) ?? null,
+    [myChars, activeCharId],
+  );
+
+  const lockStatus = useMemo(
+    () => (activeHero ? getHeroLockStatus(activeHero, campaigns) : null),
+    [activeHero, campaigns],
+  );
 
   if (!config.isSupabaseConfigured) {
     return (
@@ -88,8 +128,8 @@ export function CampaignsPanel() {
           <span className="pill warn">Sesión requerida</span>
         </div>
         <p className="narration-text" style={{ marginBottom: '1.1rem' }}>
-          Inicia sesión para reunirte en una mesa, crear una campaña D&amp;D 5e o unirte con un
-          código de invitación.
+          Inicia sesión para reunirte en una mesa, vincular tu héroe y viajar entre campañas D&amp;D
+          5e.
         </p>
         <a className="btn btn-primary" href={getRouteHash('auth')}>
           <IconKey size={16} />
@@ -98,6 +138,59 @@ export function CampaignsPanel() {
       </section>
     );
   }
+
+  const handleCreateHero = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!userId) return;
+    setSubmitting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const created = await createTavernHero({
+        ownerId: userId,
+        name: heroName,
+        race: heroRace,
+        className: heroClass,
+      });
+      setHeroName('');
+      setNotice(`Tu héroe "${created.name}" fue vinculado a tu cuenta.`);
+      await loadCampaigns();
+    } catch (err: unknown) {
+      setError(
+        formatError(
+          err,
+          'No se pudo crear el héroe. Verifica haber ejecutado 0006_hero_lock_and_travel.sql.',
+        ),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSelectHero = async (characterId: string) => {
+    if (!userId) return;
+    setActiveCharId(characterId);
+    try {
+      await setActiveCharacter(userId, characterId);
+    } catch {
+      // Non-fatal if migration 0006 isn't applied yet.
+    }
+  };
+
+  const handleTravel = async (campaignId: string) => {
+    if (!activeHero) return;
+    setSubmitting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await travelCharacterToCampaign(activeHero.id, campaignId);
+      navigateToCampaign(campaignId);
+    } catch (err: unknown) {
+      setError(formatError(err, 'No se pudo viajar a esa campaña.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleCreate = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -145,7 +238,8 @@ export function CampaignsPanel() {
             </span>
             <h2>Tus Aventuras</h2>
             <p className="narration-text" style={{ fontSize: '0.96rem', maxWidth: '540px' }}>
-              Elige una mesa para continuar la historia o abre una nueva campaña con tus aliados.
+              Tu héroe te acompaña de mesa en mesa, pero queda atrapado en cada campaña hasta que
+              finalice.
             </p>
           </div>
           <span className="pill ok">
@@ -166,6 +260,67 @@ export function CampaignsPanel() {
         </p>
       )}
 
+      {/* Linked Hero Card */}
+      <section className="card form-stack">
+        <div className="section-header" style={{ marginBottom: 0 }}>
+          <h3>Tu héroe vinculado</h3>
+          {lockStatus && (
+            <span className={`pill ${lockStatus.isLocked ? 'warn' : 'ok'}`}>
+              {lockStatus.isLocked ? 'Atrapado en campaña' : 'Libre en la taberna'}
+            </span>
+          )}
+        </div>
+
+        {activeHero ? (
+          <div className="form-stack" style={{ gap: '0.65rem' }}>
+            <CharacterAvatar character={activeHero} isOnline compact />
+            {lockStatus && (
+              <p className="muted-text" style={{ fontSize: '0.86rem' }}>
+                {lockStatus.reason}
+              </p>
+            )}
+            {myChars.length > 1 && (
+              <label className="composer-actor-row">
+                <span className="composer-actor-label">Cambiar héroe:</span>
+                <select
+                  value={activeCharId ?? ''}
+                  onChange={(e) => void handleSelectHero(e.target.value)}
+                >
+                  {myChars.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} — {c.class_name} Nv.{c.level}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        ) : (
+          <form className="grid-3" onSubmit={handleCreateHero} style={{ marginTop: 0, alignItems: 'end' }}>
+            <label className="field">
+              <span>Nombre del héroe</span>
+              <input
+                value={heroName}
+                onChange={(e) => setHeroName(e.target.value)}
+                placeholder="Ej. Lyra"
+                required
+              />
+            </label>
+            <label className="field">
+              <span>Raza</span>
+              <input value={heroRace} onChange={(e) => setHeroRace(e.target.value)} required />
+            </label>
+            <label className="field">
+              <span>Clase</span>
+              <input value={heroClass} onChange={(e) => setHeroClass(e.target.value)} required />
+            </label>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              Vincular héroe
+            </button>
+          </form>
+        )}
+      </section>
+
       <div className="grid-2" style={{ alignItems: 'start' }}>
         <section className="card form-stack">
           <div className="section-header" style={{ marginBottom: 0 }}>
@@ -180,6 +335,13 @@ export function CampaignsPanel() {
             <div className="form-stack">
               {campaigns.map((campaign) => {
                 const status = STATUS_META[campaign.status];
+                const heroIsHere = activeHero?.campaign_id === campaign.id;
+                const canTravelHere =
+                  Boolean(activeHero) &&
+                  !heroIsHere &&
+                  !lockStatus?.isLocked &&
+                  campaign.status !== 'archived';
+
                 return (
                   <article key={campaign.id} className="campaign-card">
                     <div className="section-header" style={{ marginBottom: 0 }}>
@@ -192,11 +354,24 @@ export function CampaignsPanel() {
                     <div className="campaign-card-footer">
                       <span className="muted-text" style={{ fontSize: '0.8rem' }}>
                         <IconUsers size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                        Máx. {campaign.max_players} · D&amp;D 5e
+                        Máx. {campaign.max_players}
+                        {heroIsHere ? ' · Tu héroe está aquí' : ''}
                       </span>
-                      <a className="btn btn-primary" href={getCampaignRouteHash(campaign.id)}>
-                        Entrar
-                      </a>
+                      <div className="actions-row" style={{ gap: '0.4rem' }}>
+                        {canTravelHere && activeHero && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            disabled={submitting}
+                            onClick={() => void handleTravel(campaign.id)}
+                          >
+                            Viajar con {activeHero.name}
+                          </button>
+                        )}
+                        <a className="btn btn-primary" href={getCampaignRouteHash(campaign.id)}>
+                          Entrar
+                        </a>
+                      </div>
                     </div>
                   </article>
                 );

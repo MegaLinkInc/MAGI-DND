@@ -25,6 +25,7 @@ export interface Profile {
   id: string;
   display_name: string;
   avatar_url: string | null;
+  active_character_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -54,7 +55,7 @@ export interface CampaignMember {
 
 export interface Character {
   id: string;
-  campaign_id: string;
+  campaign_id: string | null;
   owner_id: string;
   name: string;
   race: string;
