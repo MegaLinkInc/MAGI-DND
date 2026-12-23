@@ -204,7 +204,9 @@ Deno.serve(async (req) => {
         if (m.role === 'system' || m.role === 'dice' || m.role === 'event') {
           return { role: m.role, author: 'Sistema', content: m.content, created_at: m.created_at };
         }
-        const msgChar = m.character_id ? characterById.get(m.character_id) : undefined;
+        const rawChar = m.character_id ? characterById.get(m.character_id) : undefined;
+        const msgChar =
+          rawChar && (!m.sender_id || rawChar.owner_id === m.sender_id) ? rawChar : undefined;
         const msgUser = m.sender_id ? profileNameById.get(m.sender_id) ?? 'Jugador' : 'Jugador';
         const author = msgChar
           ? `${msgChar.name} (${msgChar.class_name}, jugador: ${msgUser})`

@@ -82,7 +82,6 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
   const [liveStatus, setLiveStatus] = useState<'connecting' | 'live' | 'sync'>('connecting');
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
-  const [selectedCharId, setSelectedCharId] = useState<string>('');
   const [actionText, setActionText] = useState('');
   const [summaryText, setSummaryText] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -146,8 +145,6 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
       const invItems = await listCampaignInventory(chars.map((c) => c.id));
       setInventory(invItems);
 
-      const mine = chars.find((c) => c.owner_id === session.user.id);
-      if (mine) setSelectedCharId(mine.id);
       if (chars.length === 0) setShowCreateChar(true);
     } catch (err: unknown) {
       setError(formatError(err, 'No se pudo cargar la campaña.'));
@@ -315,11 +312,12 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
     setBusy(true);
     setError(null);
     setNotice(null);
+    const myCharId = characters.find((c) => c.owner_id === userId)?.id ?? null;
     try {
       if (parsed.mode === 'dm') {
         await submitPlayerAction({
           campaignId,
-          characterId: selectedCharId || null,
+          characterId: myCharId,
           actionText: parsed.content,
           idempotencyKey: crypto.randomUUID(),
         });
@@ -327,7 +325,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
         const sent = await sendGroupMessage({
           campaignId,
           senderId: userId,
-          characterId: selectedCharId || null,
+          characterId: myCharId,
           content: parsed.content,
           idempotencyKey: crypto.randomUUID(),
         });
@@ -368,7 +366,6 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
         stats: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
       });
       setCharacters((prev) => [...prev, created]);
-      setSelectedCharId(created.id);
       setCharName('');
       setShowCreateChar(false);
       setNotice(`Personaje "${created.name}" se unió a la mesa.`);
@@ -667,7 +664,11 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                 </p>
               ) : (
                 messages.map((msg) => {
-                  const char = msg.character_id ? characterById.get(msg.character_id) : undefined;
+                  const rawChar = msg.character_id ? characterById.get(msg.character_id) : undefined;
+                  const char =
+                    rawChar && (!msg.sender_id || rawChar.owner_id === msg.sender_id)
+                      ? rawChar
+                      : undefined;
                   const isSelf = msg.role === 'player' && Boolean(userId && msg.sender_id === userId);
                   const isOtherPlayer = msg.role === 'player' && !isSelf;
 
