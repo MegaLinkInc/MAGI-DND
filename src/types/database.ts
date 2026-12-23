@@ -128,3 +128,12 @@ export interface JoinCampaignResult {
   campaign_id: string;
   already_member: boolean;
 }
+
+export interface MessageReaction {
+  id: string;
+  campaign_id: string;
+  message_id: string;
+  user_id: string;
+  emoji: string;
+  created_at: string;
+}

@@ -11,6 +11,7 @@ import {
   IconUsers,
 } from '@/components/Icons';
 import { FormattedMessage } from '@/components/FormattedMessage';
+import { parseChatCommand } from '@/features/chat/chatCommands';
 import { CharacterAvatar } from '@/features/characters/CharacterAvatar';
 import { getCurrentSession } from '@/services/auth';
 import { formatError } from '@/services/errors';
@@ -21,8 +22,11 @@ import {
   listCampaignEvents,
   listCampaignMembers,
   listCampaignMessages,
+  listMessageReactions,
   requestCampaignSummary,
+  sendGroupMessage,
   submitPlayerAction,
+  toggleMessageReaction,
   updateAbsenceBehavior,
 } from '@/services/repositories/adventure';
 import {
@@ -41,7 +45,10 @@ import type {
   CampaignStatus,
   Character,
   ChatMessage,
+  MessageReaction,
 } from '@/types/database';
+
+const QUICK_REACTIONS = ['😂', '🔥', '⚔️', '🎲', '💀', '❤️'];
 
 type MobilePane = 'room' | 'chat' | 'party';
 type SideTab = 'characters' | 'history';
@@ -65,6 +72,8 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [invitations, setInvitations] = useState<CampaignInvitation[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [reactions, setReactions] = useState<MessageReaction[]>([]);
+  const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
   const [state, setState] = useState<CampaignState | null>(null);
   const [members, setMembers] = useState<CampaignMember[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
@@ -115,10 +124,11 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
       }
       setUserId(session.user.id);
 
-      const [camp, invs, msgs, st, mems, chars, evts] = await Promise.all([
+      const [camp, invs, msgs, reacts, st, mems, chars, evts] = await Promise.all([
         getCampaign(campaignId),
         listCampaignInvitations(campaignId),
         listCampaignMessages(campaignId),
+        listMessageReactions(campaignId),
         getCampaignState(campaignId),
         listCampaignMembers(campaignId),
         listCampaignCharacters(campaignId),
@@ -128,6 +138,7 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
       setCampaign(camp);
       setInvitations(invs);
       setMessages(msgs);
+      setReactions(reacts);
       setState(st);
       setMembers(mems);
       setCharacters(chars);
@@ -149,18 +160,20 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
 
   const syncMessagesAndState = useCallback(async () => {
     try {
-      const [msgs, st] = await Promise.all([
+      const [msgs, reacts, st] = await Promise.all([
         listCampaignMessages(campaignId),
+        listMessageReactions(campaignId),
         getCampaignState(campaignId),
       ]);
       setMessages(msgs);
+      setReactions(reacts);
       if (st) setState(st);
     } catch {
       // Silent background sync; explicit actions surface errors.
     }
   }, [campaignId]);
 
-  // Realtime subscription for messages, state, characters, members, and presence
+  // Realtime subscription for messages, reactions, state, characters, members, and presence
   useEffect(() => {
     if (!userId) return;
     setLiveStatus('connecting');
@@ -177,6 +190,21 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
           } else if (payload.eventType === 'UPDATE') {
             const updated = payload.new as ChatMessage;
             setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+          }
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'message_reactions', filter: `campaign_id=eq.${campaignId}` },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const next = payload.new as MessageReaction;
+            setReactions((prev) => (prev.some((r) => r.id === next.id) ? prev : [...prev, next]));
+          } else if (payload.eventType === 'DELETE') {
+            const deletedId = (payload.old as { id?: string }).id;
+            if (deletedId) {
+              setReactions((prev) => prev.filter((r) => r.id !== deletedId));
+            }
           }
         },
       )
@@ -240,24 +268,75 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
 
+  const parsedInput = useMemo(() => parseChatCommand(actionText), [actionText]);
+
+  const handleToggleReaction = async (messageId: string, emoji: string) => {
+    if (!userId) return;
+    setReactionPickerMsgId(null);
+    const existing = reactions.find(
+      (r) => r.message_id === messageId && r.user_id === userId && r.emoji === emoji,
+    );
+    try {
+      await toggleMessageReaction({
+        campaignId,
+        messageId,
+        userId,
+        emoji,
+        existingReactionId: existing?.id,
+      });
+      await syncMessagesAndState();
+    } catch (err: unknown) {
+      setError(
+        formatError(
+          err,
+          'No se pudo guardar la reacción. Verifica haber ejecutado 0005_message_reactions.sql.',
+        ),
+      );
+    }
+  };
+
   const handleSendAction = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!actionText.trim()) return;
+    if (!userId) return;
+    const parsed = parseChatCommand(actionText);
+    if (!parsed.content) {
+      if (parsed.isIncompleteCommand) {
+        setError('Escribe una acción después de /dm (ej: /dm exploro la barra).');
+      }
+      return;
+    }
+
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      await submitPlayerAction({
-        campaignId,
-        characterId: selectedCharId || null,
-        actionText: actionText.trim(),
-        idempotencyKey: crypto.randomUUID(),
-      });
+      if (parsed.mode === 'dm') {
+        await submitPlayerAction({
+          campaignId,
+          characterId: selectedCharId || null,
+          actionText: parsed.content,
+          idempotencyKey: crypto.randomUUID(),
+        });
+      } else {
+        await sendGroupMessage({
+          campaignId,
+          senderId: userId,
+          characterId: selectedCharId || null,
+          content: parsed.content,
+          idempotencyKey: crypto.randomUUID(),
+        });
+      }
       setActionText('');
-      // Immediately sync so the sender never waits on a delayed socket.
       await syncMessagesAndState();
     } catch (err: unknown) {
-      setError(formatError(err, 'Error al procesar acción con el Dungeon Master.'));
+      setError(
+        formatError(
+          err,
+          parsed.mode === 'dm'
+            ? 'Error al procesar acción con el Dungeon Master.'
+            : 'No se pudo enviar el mensaje.',
+        ),
+      );
     } finally {
       setBusy(false);
     }
@@ -576,12 +655,15 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
             <div className="chat-log" aria-live="polite">
               {messages.length === 0 ? (
                 <p className="narration-text muted-text">
-                  El fuego crepita en la chimenea de roble oscuro. Escribe tu primera acción para que
-                  el Dungeon Master abra el telón de la aventura.
+                  El fuego crepita en la chimenea de roble oscuro. Escribe al grupo o usa{' '}
+                  <code>/dm tu acción</code> para invocar al Dungeon Master.
                 </p>
               ) : (
                 messages.map((msg) => {
                   const char = msg.character_id ? characterById.get(msg.character_id) : undefined;
+                  const isSelf = msg.role === 'player' && Boolean(userId && msg.sender_id === userId);
+                  const isOtherPlayer = msg.role === 'player' && !isSelf;
+
                   const authorLabel =
                     msg.role === 'dm'
                       ? 'Dungeon Master'
@@ -591,15 +673,69 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                           ? 'Sistema'
                           : char
                             ? `${char.name} · ${char.class_name}`
-                            : 'Aventurero';
+                            : isSelf
+                              ? 'Tú'
+                              : 'Aventurero';
+
+                  // Aggregate reactions per emoji for this message
+                  const msgReactions = reactions.filter((r) => r.message_id === msg.id);
+                  const grouped = new Map<string, { count: number; mine: boolean }>();
+                  for (const r of msgReactions) {
+                    const current = grouped.get(r.emoji) ?? { count: 0, mine: false };
+                    current.count += 1;
+                    if (userId && r.user_id === userId) current.mine = true;
+                    grouped.set(r.emoji, current);
+                  }
+
+                  const pickerOpen = reactionPickerMsgId === msg.id;
 
                   return (
-                    <article key={msg.id} className={`chat-msg role-${msg.role}`}>
+                    <article
+                      key={msg.id}
+                      className={`chat-msg role-${msg.role} ${isSelf ? 'is-self' : ''} ${isOtherPlayer ? 'is-other' : ''}`}
+                    >
                       <header className="chat-msg-meta">
                         <strong>{authorLabel}</strong>
                         <span>{new Date(msg.created_at).toLocaleTimeString()}</span>
                       </header>
                       <FormattedMessage content={msg.content} />
+
+                      <div className="reaction-bar">
+                        {Array.from(grouped.entries()).map(([emoji, info]) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            className={`reaction-chip ${info.mine ? 'mine' : ''}`}
+                            onClick={() => void handleToggleReaction(msg.id, emoji)}
+                            aria-label={`Reacción ${emoji} (${info.count})`}
+                          >
+                            <span>{emoji}</span>
+                            <span>{info.count}</span>
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="reaction-add-btn"
+                          onClick={() => setReactionPickerMsgId(pickerOpen ? null : msg.id)}
+                          aria-label="Agregar reacción"
+                        >
+                          {pickerOpen ? '×' : '+'}
+                        </button>
+                        {pickerOpen && (
+                          <div className="reaction-picker" role="menu" aria-label="Elegir reacción">
+                            {QUICK_REACTIONS.map((emoji) => (
+                              <button
+                                key={emoji}
+                                type="button"
+                                className="reaction-picker-item"
+                                onClick={() => void handleToggleReaction(msg.id, emoji)}
+                              >
+                                {emoji}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </article>
                   );
                 })
@@ -608,23 +744,39 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
             </div>
 
             <form className="chat-composer" onSubmit={handleSendAction}>
-              {characters.length > 0 && (
-                <label className="composer-actor-row">
-                  <span className="composer-actor-label">Como:</span>
-                  <select
-                    value={selectedCharId}
-                    onChange={(e) => setSelectedCharId(e.target.value)}
-                    aria-label="Actuar como personaje"
-                  >
-                    <option value="">Sin personaje</option>
-                    {characters.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} — {c.class_name} Nv.{c.level}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
+              <div className="composer-actor-row">
+                {characters.length > 0 && (
+                  <>
+                    <span className="composer-actor-label">Como:</span>
+                    <select
+                      value={selectedCharId}
+                      onChange={(e) => setSelectedCharId(e.target.value)}
+                      aria-label="Actuar como personaje"
+                    >
+                      <option value="">Sin personaje</option>
+                      {characters.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} — {c.class_name} Nv.{c.level}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className={`dm-cmd-chip ${parsedInput.mode === 'dm' ? 'active' : ''}`}
+                  onClick={() => {
+                    if (parsedInput.mode === 'dm') {
+                      setActionText(parsedInput.content);
+                    } else {
+                      setActionText(`/dm ${actionText.trimStart()}`);
+                    }
+                  }}
+                  title="Activar o quitar comando /dm"
+                >
+                  /dm
+                </button>
+              </div>
 
               <div className="chat-composer-row">
                 <textarea
@@ -634,7 +786,9 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                   placeholder={
                     isArchived
                       ? 'Esta campaña ha finalizado.'
-                      : 'Describe qué hace tu personaje...'
+                      : parsedInput.mode === 'dm'
+                        ? 'Acción para el Dungeon Master...'
+                        : 'Mensaje al grupo (o /dm <acción> para invocar al DM)...'
                   }
                   maxLength={1500}
                   disabled={isArchived}
@@ -644,10 +798,18 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                   type="submit"
                   className="btn btn-primary chat-send-btn"
                   disabled={busy || isArchived}
-                  aria-label={busy ? 'Narrando' : 'Enviar acción'}
+                  aria-label={
+                    busy
+                      ? 'Narrando'
+                      : parsedInput.mode === 'dm'
+                        ? 'Enviar al DM'
+                        : 'Enviar mensaje'
+                  }
                 >
                   <IconSend size={18} />
-                  <span className="chat-send-label">{busy ? 'Narrando...' : 'Enviar'}</span>
+                  <span className="chat-send-label">
+                    {busy ? 'Narrando...' : parsedInput.mode === 'dm' ? 'Enviar al DM' : 'Enviar'}
+                  </span>
                 </button>
               </div>
             </form>

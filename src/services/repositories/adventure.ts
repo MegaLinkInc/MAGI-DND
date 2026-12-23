@@ -5,6 +5,7 @@ import type {
   CampaignState,
   Character,
   ChatMessage,
+  MessageReaction,
 } from '@/types/database';
 
 export async function listCampaignMessages(campaignId: string): Promise<ChatMessage[]> {
@@ -165,4 +166,72 @@ export async function requestCampaignSummary(campaignId: string): Promise<{ summ
   });
   if (error) throw await extractFunctionError(error);
   return data as { summary: string };
+}
+
+export async function sendGroupMessage(input: {
+  campaignId: string;
+  senderId: string;
+  characterId: string | null;
+  content: string;
+  idempotencyKey: string;
+}): Promise<ChatMessage> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('messages')
+    .insert({
+      campaign_id: input.campaignId,
+      sender_id: input.senderId,
+      character_id: input.characterId,
+      role: 'player',
+      content: input.content,
+      status: 'processed',
+      idempotency_key: `group:${input.idempotencyKey}`,
+    })
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return data as ChatMessage;
+}
+
+export async function listMessageReactions(campaignId: string): Promise<MessageReaction[]> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('message_reactions')
+    .select('*')
+    .eq('campaign_id', campaignId)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    // Gracefully return empty if migration 0005 hasn't been executed yet.
+    return [];
+  }
+  return (data ?? []) as MessageReaction[];
+}
+
+export async function toggleMessageReaction(input: {
+  campaignId: string;
+  messageId: string;
+  userId: string;
+  emoji: string;
+  existingReactionId?: string;
+}): Promise<'added' | 'removed'> {
+  const client = requireSupabaseClient();
+  if (input.existingReactionId) {
+    const { error } = await client
+      .from('message_reactions')
+      .delete()
+      .eq('id', input.existingReactionId);
+    if (error) throw error;
+    return 'removed';
+  }
+
+  const { error } = await client.from('message_reactions').insert({
+    campaign_id: input.campaignId,
+    message_id: input.messageId,
+    user_id: input.userId,
+    emoji: input.emoji,
+  });
+  if (error) throw error;
+  return 'added';
 }

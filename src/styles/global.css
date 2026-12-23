@@ -754,8 +754,114 @@ code {
   border: 1px solid rgba(128, 97, 58, 0.3);
 }
 
-.chat-msg.role-player .chat-msg-meta strong {
+/* Own messages: warm Leather Brown + subtle Antique Gold right accent */
+.chat-msg.role-player.is-self {
+  background: rgba(73, 51, 36, 0.65);
+  border: 1px solid rgba(196, 154, 80, 0.38);
+  border-right: 3px solid var(--antique-gold);
+  margin-left: 1.5rem;
+}
+
+.chat-msg.role-player.is-self .chat-msg-meta strong {
+  color: var(--candlelight);
+}
+
+/* Other party members: cool tavern slate (Info token #7797A5) */
+.chat-msg.role-player.is-other {
+  background: rgba(119, 151, 165, 0.12);
+  border: 1px solid rgba(119, 151, 165, 0.32);
+  border-left: 3px solid var(--info);
+  margin-right: 1.5rem;
+}
+
+.chat-msg.role-player.is-other .chat-msg-meta strong {
+  color: #a9cbd9;
+}
+
+.reaction-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.32rem;
+  margin-top: 0.55rem;
+}
+
+.reaction-chip,
+.reaction-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-height: 26px;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 97, 58, 0.32);
+  background: rgba(23, 18, 15, 0.65);
+  color: var(--muted-parchment);
+  font-size: 0.76rem;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.reaction-chip:hover,
+.reaction-add-btn:hover {
+  border-color: var(--antique-gold);
   color: var(--parchment);
+}
+
+.reaction-chip.mine {
+  background: rgba(196, 154, 80, 0.22);
+  border-color: var(--antique-gold);
+  color: var(--candlelight);
+}
+
+.reaction-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  padding: 0.15rem 0.3rem;
+  border-radius: 999px;
+  background: var(--tavern-bg);
+  border: 1px solid var(--aged-bronze);
+}
+
+.reaction-picker-item {
+  border: 0;
+  background: transparent;
+  padding: 0.18rem 0.3rem;
+  font-size: 0.96rem;
+  line-height: 1;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.reaction-picker-item:hover {
+  background: var(--leather-brown);
+}
+
+.dm-cmd-chip {
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--muted-parchment);
+  background: var(--tavern-bg);
+  border: 1px solid var(--border-subtle);
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.dm-cmd-chip:hover {
+  color: var(--candlelight);
+  border-color: var(--aged-bronze);
+}
+
+.dm-cmd-chip.active {
+  background: var(--antique-gold);
+  color: var(--tavern-bg);
+  border-color: var(--antique-gold);
 }
 
 .chat-msg.role-dice {
