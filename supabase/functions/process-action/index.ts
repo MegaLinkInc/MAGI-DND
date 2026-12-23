@@ -152,7 +152,15 @@ Deno.serve(async (req) => {
     }
 
     const actingUserName = profileNameById.get(userId) ?? 'Aventurero';
-    const actingChar = body.characterId ? characterById.get(body.characterId) : undefined;
+    const ownChar = (allCharsRes.data ?? []).find((c) => c.owner_id === userId);
+    let actingChar = body.characterId ? characterById.get(body.characterId) : ownChar;
+    if (body.characterId && actingChar && actingChar.owner_id !== userId) {
+      return jsonResponse({ error: 'Forbidden: cannot act as another player\'s character' }, 403);
+    }
+    if (!actingChar) {
+      actingChar = ownChar;
+    }
+    const effectiveCharacterId = actingChar?.id ?? null;
     const playerName = actingChar ? actingChar.name : actingUserName;
     const characterSummary = actingChar
       ? `${actingChar.name} (jugador: ${actingUserName}), ${actingChar.race} ${actingChar.class_name} Nv.${actingChar.level}, HP ${actingChar.hp_current}/${actingChar.hp_max}, CA ${actingChar.armor_class}`
@@ -167,7 +175,7 @@ Deno.serve(async (req) => {
       .insert({
         campaign_id: campaignId,
         sender_id: userId,
-        character_id: body.characterId ?? null,
+        character_id: effectiveCharacterId,
         role: 'player',
         content: actionText,
         status: 'pending',

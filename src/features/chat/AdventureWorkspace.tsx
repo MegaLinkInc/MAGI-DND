@@ -757,23 +757,16 @@ export function AdventureWorkspace({ campaignId }: { campaignId: string }) {
                 </p>
               )}
               <div className="composer-actor-row">
-                {characters.length > 0 && (
-                  <>
-                    <span className="composer-actor-label">Como:</span>
-                    <select
-                      value={selectedCharId}
-                      onChange={(e) => setSelectedCharId(e.target.value)}
-                      aria-label="Actuar como personaje"
-                    >
-                      <option value="">Sin personaje</option>
-                      {characters.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} — {c.class_name} Nv.{c.level}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                )}
+                <span className="composer-actor-label">
+                  {(() => {
+                    const myChar = userId
+                      ? characters.find((c) => c.owner_id === userId)
+                      : undefined;
+                    return myChar
+                      ? `Como: ${myChar.name} · ${myChar.class_name}`
+                      : 'Sin personaje propio';
+                  })()}
+                </span>
                 <button
                   type="button"
                   className={`dm-cmd-chip ${parsedInput.mode === 'dm' ? 'active' : ''}`}
