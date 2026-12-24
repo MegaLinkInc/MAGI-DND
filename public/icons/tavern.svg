@@ -1,6 +1,64 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="The Last Tavern">
-  <rect width="128" height="128" rx="24" fill="#120e0b" />
-  <rect x="6" y="6" width="116" height="116" rx="20" fill="none" stroke="#d4a85c" stroke-opacity="0.65" stroke-width="4" />
-  <path d="M64 24l24 14v28L64 80 40 66V38z" fill="#1a1410" stroke="#d4a85c" stroke-width="4" stroke-linejoin="round" />
-  <text x="64" y="106" text-anchor="middle" fill="#f0e6d2" font-family="Georgia, serif" font-size="18" font-weight="700" letter-spacing="2">TLT</text>
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#3a281a" />
+      <stop offset="55%" stop-color="#211813" />
+      <stop offset="100%" stop-color="#140f0c" />
+    </radialGradient>
+    <linearGradient id="goldEdge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0d799" />
+      <stop offset="48%" stop-color="#c49a50" />
+      <stop offset="100%" stop-color="#80613a" />
+    </linearGradient>
+    <radialGradient id="flameGlow" cx="50%" cy="62%" r="50%">
+      <stop offset="0%" stop-color="#fff0c2" />
+      <stop offset="45%" stop-color="#e8c982" />
+      <stop offset="85%" stop-color="#c49a50" />
+      <stop offset="100%" stop-color="#9e6d32" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="flameCore" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#fff7de" />
+      <stop offset="58%" stop-color="#e8c982" />
+      <stop offset="100%" stop-color="#c49a50" />
+    </linearGradient>
+  </defs>
+
+  <!-- Base rounded badge -->
+  <rect width="128" height="128" rx="28" fill="url(#bgGlow)" />
+  <rect x="7" y="7" width="114" height="114" rx="22" fill="none" stroke="url(#goldEdge)" stroke-width="2.8" stroke-opacity="0.72" />
+  <rect x="13" y="13" width="102" height="102" rx="17" fill="none" stroke="#80613a" stroke-width="1" stroke-opacity="0.38" />
+
+  <!-- Subtle warm aura behind emblem -->
+  <circle cx="64" cy="60" r="34" fill="url(#flameGlow)" opacity="0.24" />
+
+  <!-- Faceted D20 outer frame -->
+  <polygon
+    points="64,20 100,41 100,83 64,104 28,83 28,41"
+    fill="#19130f"
+    fill-opacity="0.78"
+    stroke="url(#goldEdge)"
+    stroke-width="3.6"
+    stroke-linejoin="round"
+  />
+  <!-- Inner D20 facet geometry -->
+  <path
+    d="M64 20 L64 38 M100 41 L82 52 M100 83 L82 72 M64 104 L64 88 M28 83 L46 72 M28 41 L46 52 M46 52 L64 38 L82 52 L82 72 L64 88 L46 72 Z"
+    fill="none"
+    stroke="#c49a50"
+    stroke-width="1.5"
+    stroke-opacity="0.45"
+    stroke-linejoin="round"
+  />
+
+  <!-- Candlelight flame core -->
+  <path
+    d="M64 39 C64 39 76 52 76 63 C76 70.5 70.6 76.5 64 76.5 C57.4 76.5 52 70.5 52 63 C52 55.8 56.8 50.2 58.6 46.8 C59.8 50.8 61.6 52 61.6 52 C61.2 46.8 64 39 64 39 Z"
+    fill="url(#flameCore)"
+  />
+  <!-- Inner bright teardrop -->
+  <path
+    d="M64 56 C64 56 69 61.6 69 66.2 C69 69.2 66.8 71.5 64 71.5 C61.2 71.5 59 69.2 59 66.2 C59 61.6 64 56 64 56 Z"
+    fill="#17120f"
+    fill-opacity="0.45"
+  />
 </svg>

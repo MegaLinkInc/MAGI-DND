@@ -261,37 +261,56 @@ export function AuthPanel() {
     }
   };
 
+  const authArtBg = `url(${import.meta.env.BASE_URL}images/tavern-table.jpg)`;
+
   return (
-    <section className="card auth-card">
-      <div className="section-header">
-        <h2>
-          {mode === 'login'
-            ? 'Entrar a la taberna'
-            : mode === 'register'
-              ? 'Crear cuenta'
-              : 'Recuperar contraseña'}
-        </h2>
-        <div className="tab-group" role="tablist" aria-label="Modo de acceso">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'login' || mode === 'forgot'}
-            className={`tab-btn ${mode === 'login' || mode === 'forgot' ? 'active' : ''}`}
-            onClick={() => switchMode('login')}
-          >
-            Iniciar sesión
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'register'}
-            className={`tab-btn ${mode === 'register' ? 'active' : ''}`}
-            onClick={() => switchMode('register')}
-          >
-            Registrarse
-          </button>
+    <section className="auth-shell">
+      <div
+        className="auth-art"
+        style={{ backgroundImage: authArtBg }}
+        role="img"
+        aria-label="Mesa iluminada por una vela con diario de campaña, brújula y dado de 20 caras"
+      >
+        <div className="auth-art-copy">
+          <span className="hero-kicker">The Last Tavern</span>
+          <h3>Tu asiento junto al fuego</h3>
+          <p>
+            Retoma tu campaña, consulta el inventario de tu héroe y sigue la crónica donde la
+            dejaste.
+          </p>
         </div>
       </div>
+
+      <div className="auth-body">
+        <div className="section-header" style={{ marginBottom: 0 }}>
+          <h2>
+            {mode === 'login'
+              ? 'Entrar a la taberna'
+              : mode === 'register'
+                ? 'Crear cuenta'
+                : 'Recuperar contraseña'}
+          </h2>
+          <div className="tab-group" role="tablist" aria-label="Modo de acceso">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'login' || mode === 'forgot'}
+              className={`tab-btn ${mode === 'login' || mode === 'forgot' ? 'active' : ''}`}
+              onClick={() => switchMode('login')}
+            >
+              Iniciar sesión
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'register'}
+              className={`tab-btn ${mode === 'register' ? 'active' : ''}`}
+              onClick={() => switchMode('register')}
+            >
+              Registrarse
+            </button>
+          </div>
+        </div>
 
       <form className="form-stack" onSubmit={handleSubmit}>
         {mode === 'register' && (
@@ -377,6 +396,7 @@ export function AuthPanel() {
           </button>
         )}
       </form>
+      </div>
     </section>
   );
 }

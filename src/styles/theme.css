@@ -1,13 +1,20 @@
 :root {
+  color-scheme: dark;
+
   /* The Golden Tavern — Core Palette */
   --tavern-bg: #17120f;
+  --tavern-deep: #110d0a;
   --deep-wood: #211813;
   --dark-oak: #302219;
+  --dark-oak-hover: #38281e;
   --leather-brown: #493324;
   --antique-gold: #c49a50;
+  --antique-gold-deep: #9e7535;
   --candlelight: #e8c982;
+  --candlelight-soft: rgba(232, 201, 130, 0.14);
   --parchment: #e5d5b5;
-  --muted-parchment: #a99a80;
+  --parchment-bright: #f2e6cc;
+  --muted-parchment: #b3a48a;
   --aged-bronze: #80613a;
 
   /* Functional Palette */
@@ -22,31 +29,61 @@
   --bg-tavern: var(--deep-wood);
   --bg-surface: var(--deep-wood);
   --bg-surface-elevated: var(--dark-oak);
-  --bg-input: var(--tavern-bg);
+  --bg-input: var(--tavern-deep);
 
-  --border-subtle: rgba(128, 97, 58, 0.32);
-  --border-strong: rgba(128, 97, 58, 0.65);
+  --border-subtle: rgba(128, 97, 58, 0.28);
+  --border-medium: rgba(160, 124, 72, 0.4);
+  --border-strong: rgba(196, 154, 80, 0.62);
+  --sheen-top: rgba(232, 201, 130, 0.08);
 
   --text-parchment: var(--parchment);
   --text-muted: var(--muted-parchment);
-  --text-dim: #8a7c66;
+  --text-dim: #92846e;
 
   --accent-gold: var(--antique-gold);
   --accent-gold-hover: var(--candlelight);
+
+  /* Scrollbars */
+  --scrollbar-thumb: rgba(160, 124, 72, 0.62);
+  --scrollbar-thumb-hover: rgba(232, 201, 130, 0.78);
+  --scrollbar-track: #140f0c;
+
+  /* Safe progressive gradient interpolation */
+  --in-oklab: ;
+  --in-oklch: ;
 
   /* Typography */
   --font-display: 'Cinzel', Georgia, serif;
   --font-body: 'Inter', system-ui, -apple-system, sans-serif;
   --font-narration: 'Lora', Georgia, 'Times New Roman', serif;
 
-  /* Spacing, Radii & Shadows */
+  /* Spacing, Radii & Layered Shadows */
   --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.38);
-  --shadow-deep: 0 16px 40px rgba(0, 0, 0, 0.52);
+  --radius-md: 11px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --shadow-soft:
+    0 2px 6px rgba(0, 0, 0, 0.26),
+    0 10px 26px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 var(--sheen-top);
+  --shadow-deep:
+    0 4px 12px rgba(0, 0, 0, 0.36),
+    0 22px 52px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(232, 201, 130, 0.12);
+  --shadow-gold:
+    0 2px 8px rgba(0, 0, 0, 0.35),
+    0 8px 20px rgba(196, 154, 80, 0.2),
+    inset 0 1px 0 rgba(255, 244, 214, 0.42);
 
   /* Motion */
-  --transition-fast: 160ms ease;
-  --transition-med: 240ms ease;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-fast: 160ms var(--ease-out);
+  --transition-med: 260ms var(--ease-out);
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+    --in-oklch: in oklch;
+  }
 }

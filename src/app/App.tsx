@@ -55,7 +55,7 @@ export function App() {
           )}
           <a className="brand" href={getRouteHash('landing')}>
             <span className="brand-mark" aria-hidden="true">
-              <IconFlame size={17} />
+              <img src={`${import.meta.env.BASE_URL}icons/tavern.svg`} alt="" />
             </span>
             <span>The Last Tavern</span>
           </a>
@@ -93,12 +93,13 @@ export function App() {
 
 function LandingView() {
   const heroBg = `url(${import.meta.env.BASE_URL}images/tavern-hero.jpg)`;
+  const tableBg = `url(${import.meta.env.BASE_URL}images/tavern-table.jpg)`;
 
   return (
     <>
       <section className="hero-banner" style={{ backgroundImage: heroBg }}>
         <div className="hero-banner-content">
-          <span className="pill">The Golden Tavern · D&amp;D 5e</span>
+          <span className="hero-kicker">The Golden Tavern · D&amp;D 5e</span>
           <h1>The Last Tavern</h1>
           <p>
             Un refugio entre aventuras. Reúne a tu grupo, cruza la puerta de madera oscura y vive
@@ -148,6 +149,38 @@ function LandingView() {
             conectados en la misma hora.
           </p>
         </article>
+      </section>
+
+      <div className="ornament-divider" aria-hidden="true">
+        <span>La Crónica</span>
+      </div>
+
+      <section className="chronicle-showcase" aria-label="Vista previa de una sesión">
+        <div
+          className="chronicle-media"
+          style={{ backgroundImage: tableBg }}
+          role="img"
+          aria-label="Mesa de taberna con dado de 20 caras, brújula de latón, pergamino sellado y diario de campaña"
+        />
+        <div className="chronicle-body">
+          <span className="hero-kicker" style={{ textShadow: 'none' }}>
+            Escena en vivo · Dungeon Master
+          </span>
+          <h2>Cada tirada deja huella en el mundo</h2>
+          <blockquote className="chronicle-quote">
+            “La cera carmesí cede con un chasquido seco. Bajo la luz titilante de la vela, el mapa
+            revela un pasaje olvidado bajo la taberna...”
+          </blockquote>
+          <div className="chronicle-roll">
+            <IconD20 size={15} />
+            <span>Investigación · d20 (16) + 3 = 19 · Éxito</span>
+          </div>
+          <div className="actions-row" style={{ marginTop: '0.25rem' }}>
+            <a className="btn btn-primary" href={getRouteHash('campaigns')}>
+              Abrir tu mesa
+            </a>
+          </div>
+        </div>
       </section>
     </>
   );

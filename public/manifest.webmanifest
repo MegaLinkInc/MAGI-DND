@@ -5,8 +5,8 @@
   "start_url": "/MAGI-DND/",
   "scope": "/MAGI-DND/",
   "display": "standalone",
-  "background_color": "#0b0907",
-  "theme_color": "#0e0b09",
+  "background_color": "#17120f",
+  "theme_color": "#17120f",
   "icons": [
     {
       "src": "/MAGI-DND/icons/tavern.svg",
